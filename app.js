@@ -36,7 +36,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-03.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-03.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1424,15 +1424,17 @@ function trackBlock(R){
     const leads = T.leads || [{lead:1, ours:T.ours, avg:T.avg}];
     const f1 = v => v.toLocaleString('de-DE', {minimumFractionDigits:1, maximumFractionDigits:1});
     html += `<div class="dsec" style="padding:0 16px">Trefferbilanz · letzte ${T.days} Tage</div><div class="track">
-      <div class="hrow head"><div class="n">Temperatur</div><div>App</div><div>Modelle</div><div>besser</div></div>` +
+      <div class="hrow head"><div class="n">Temperatur</div><div>App</div><div>Ø Modelle</div><div>besser</div></div>` +
       leads.map(l => { const g = Math.round((1 - l.ours/l.avg)*100);
         return `<div class="hrow"><div class="n">${l.lead === 1 ? '1 Tag' : l.lead + ' Tage'} im Voraus</div><div class="us">±${f1(l.ours)}°</div><div>±${f1(l.avg)}°</div><div class="${g > 0 ? 'plus' : ''}">${g > 0 ? g + ' %' : g === 0 ? 'gleich' : '–'}</div></div>`; }).join('');
     if(T.rain){
+      // Niederschlag als drei klare Zeilen: App, Durchschnitt der Modelle, bestes Einzelmodell
       const r = T.rain, bm = r.best && ALL_MODELS.find(m => m.id === r.best.id);
-      html += `<div class="hrow head" style="margin-top:10px"><div class="n">Niederschlag ja/nein richtig</div><div>App</div><div>Modelle</div><div>bestes</div></div>
-        <div class="hrow"><div class="n">Tage von ${r.days}${bm ? `<span class="sub">bestes: ${shortName(bm)}</span>` : ''}</div><div class="us">${r.ours}</div><div>${r.avg}</div><div>${r.best ? r.best.hits : '–'}</div></div>`;
+      const row = (label, hits, us) => `<div class="rrow${us ? ' us' : ''}"><div>${label}</div><div>${hits} von ${r.days} Tagen</div></div>`;
+      html += `<div class="rhead">Niederschlag ja oder nein richtig (8–20 Uhr)</div>` +
+        row('App', r.ours, true) + row('Ø Modelle', r.avg) + (r.best ? row(`Bestes Modell${bm ? ` <span class="sub">${shortName(bm)}</span>` : ''}`, r.best.hits) : '');
     }
-    html += `</div><div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). Niederschlag: an wie vielen Tagen „Niederschlag“ oder „trocken“ zwischen 8 und 20 Uhr stimmte (ab 0,5 mm). Für jeden Tag wurde nur genutzt, was vorher bekannt war.</div>`;
+    html += `</div><div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). „Ø Modelle“ ist der einfache Durchschnitt aller Modelle ohne Ortskorrektur. Niederschlag: an wie vielen Tagen die Vorhersage „Niederschlag“ (ab 0,5 mm) oder „trocken“ zwischen 8 und 20 Uhr stimmte. Für jeden Tag wurde nur genutzt, was vorher bekannt war.</div>`;
   }
   return html;
 }
