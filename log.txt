@@ -1,0 +1,23 @@
+Hilden 2232 2285 {'name': 'Dormagen-Zons', 'dist': 8466, 'h': 37.0}
+München 2232 2305 {'name': 'München-Stadt', 'dist': 2492, 'h': 515.37}
+Hamburg 2232 2305 {'name': 'HAMBURG-FU.', 'dist': 8807, 'h': 16.0}
+Berlin 2232 2285 {'name': 'Berlin-Friedrichshain/Spree', 'dist': 1860, 'h': 34.91}
+Garmisch 2232 2305 {'name': 'GARMISCH', 'dist': 2369, 'h': 719.0}
+Freiburg 2232 2305 {'name': 'FREIBURG', 'dist': 2503, 'h': 236.0}
+Rostock 2232 2305 {'name': 'WARNEMUENDE', 'dist': 9874, 'h': 4.0}
+Nürnberg 2232 2305 {'name': 'NUERNBERG', 'dist': 5689, 'h': 318.0}
+Bremen 2232 2305 {'name': 'BREMEN', 'dist': 2932, 'h': 3.0}
+Kreuth 2232 2285 {'name': 'Kreuth', 'dist': 432, 'h': 776.0}
+Lenggries 2232 2285 {'name': 'Jachenau-Tannern', 'dist': 7598, 'h': 724.0}
+Düsseldorf 2232 2285 {'name': 'Neuss (Kläranlage Ost)', 'dist': 4620, 'h': 40.9}
+Frankfurt 2232 2305 {'name': 'Frankfurt/Main-Westend', 'dist': 1599, 'h': 120.78}
+Greven 2232 2305 {'name': 'MUENSTER/OSNABR.', 'dist': 8281, 'h': 48.0}
+Bodenheim 2232 2285 {'name': 'Mainz-Marienborn', 'dist': 6611, 'h': 164.0}
+Guntersblum 2232 2285 {'name': 'Dienheim', 'dist': 3381, 'h': 209.0}
+Magdeburg 2232 2305 {'name': 'MAGDEBURG', 'dist': 3759, 'h': 79.0}
+Köln 2232 1749 {'name': 'KOELN-STAMMHEIM', 'dist': 5639, 'h': 43.0}
+Braunschweig 2232 2305 {'name': 'Braunschweig', 'dist': 6180, 'h': 81.44}
+Starnberg 2232 2285 {'name': 'Schäftlarn-Kloster Schäftlarn', 'dist': 9751, 'h': 554.5}
+Lichtenhaag 2232 2285 {'name': 'Vilsbiburg', 'dist': 5206, 'h': 461.5}
+Schöllnach 2232 2285 {'name': 'Eging am See-Rohrbachholz', 'dist': 7544, 'h': 415.0}
+Leipzig 2232 2305 {'name': 'LEIPZIG', 'dist': 4071, 'h': 141.0}
