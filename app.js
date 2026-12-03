@@ -36,7 +36,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-11-26.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-03.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -202,6 +202,21 @@ async function loadObs(lat, lon, elev){
     const s = Date.parse(j.start + ':00Z'), obs = new Map();
     j.t.forEach((v,i) => obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t:v, p:j.p[i]}));
     return {name:'LMU-Stadtstation Theresienstraße', by:'Meteorologisches Institut der LMU', dist:dL, elev:j.station.elevation, obs};
+  }
+  // Nordamerika: selbst gesammelte Flughafen-Messwerte (METAR) für feste Orte (tools/update-metar.js); gleiche Regeln wie bei DWD-Stationen
+  if(lon < -50 && lat > 15){
+    try{
+      const v = Math.floor(Date.now()/9e5), ix = await getJSON('data/metar/index.json?v=' + v, 8000);
+      const near = ix.stations.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
+        .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d)[0];
+      if(near){
+        const j = await getJSON(`data/metar/${near.id}.json?v=${v}`, 10000);
+        const s = Date.parse(j.start + ':00Z'), obs = new Map();
+        j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null}); });
+        if(obs.size >= 24*10) return {name: j.station.name, by:'Flughafen-Wetterstation (METAR)', dist: near.d, elev: j.station.elevation, obs};
+      }
+    }catch(e){}
+    return null;      // Bright Sky hat dort keine Stationen
   }
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
@@ -1129,7 +1144,7 @@ function render(place, R){
   </div>
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
-  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
+  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
