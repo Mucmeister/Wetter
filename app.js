@@ -64,7 +64,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -231,21 +231,8 @@ async function loadObs(lat, lon, elev){
     j.t.forEach((v,i) => obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t:v, p:j.p[i]}));
     return {name:'LMU-Stadtstation Theresienstraße', by:'Meteorologisches Institut der LMU', dist:dL, elev:j.station.elevation, obs};
   }
-  // Nordamerika: selbst gesammelte Flughafen-Messwerte (METAR) für feste Orte (tools/update-metar.js); gleiche Regeln wie bei DWD-Stationen
-  if(lon < -50 && lat > 15){
-    try{
-      const v = Math.floor(Date.now()/9e5), ix = await getJSON('data/metar/index.json?v=' + v, 8000);
-      const near = ix.stations.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
-        .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d)[0];
-      if(near){
-        const j = await getJSON(`data/metar/${near.id}.json?v=${v}`, 10000);
-        const s = Date.parse(j.start + ':00Z'), obs = new Map();
-        j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null}); });
-        if(obs.size >= 24*10) return {name: j.station.name, by:'Flughafen-Wetterstation (METAR)', dist: near.d, elev: j.station.elevation, obs};
-      }
-    }catch(e){}
-    return null;      // Bright Sky hat dort keine Stationen
-  }
+  // Nordamerika: nur selbst gesammelte Flughafen-Messwerte (Bright Sky hat dort keine Stationen)
+  if(lon < -50 && lat > 15) return loadMetarObs(lat, lon, elev);
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
   const j = await getJSON(`https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`, 30000);
@@ -260,9 +247,23 @@ async function loadObs(lat, lon, elev){
     for(const w of j.weather || []) if(ids.has(w.source_id) && w.temperature != null) o.set(w.timestamp.slice(0,13), {t:w.temperature, p:w.precipitation, w:w.wind_speed, g:w.wind_gust_speed});
     if(o.size >= 24*10){ pick = c; same = sm; obs = o; break; }
   }
-  if(!pick) return null;
+  // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
+  if(!pick) return loadMetarObs(lat, lon, elev);
   const named = src.find(s => same(s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
   return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs};
+}
+// Selbst gesammelte Flughafen-Messwerte (METAR) für feste Orte (tools/update-metar.js); gleiche Regeln wie bei DWD-Stationen
+async function loadMetarObs(lat, lon, elev){
+  try{
+    const v = Math.floor(Date.now()/9e5), ix = await getJSON('data/metar/index.json?v=' + v, 8000);
+    const near = ix.stations.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
+      .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d)[0];
+    if(!near) return null;
+    const j = await getJSON(`data/metar/${near.id}.json?v=${v}`, 10000);
+    const s = Date.parse(j.start + ':00Z'), obs = new Map();
+    j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null}); });
+    return obs.size >= 24*10 ? {name: j.station.name, by:'Flughafen-Wetterstation (METAR)', dist: near.d, elev: j.station.elevation, obs} : null;
+  }catch(e){ return null; }
 }
 
 /* ============ Fehler je Modell: systematische Abweichung + Treffsicherheit ============ */

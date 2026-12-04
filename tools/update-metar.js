@@ -1,4 +1,4 @@
-// Sammelt stündliche Flughafen-Messwerte (METAR, aviationweather.gov) für feste Orte in Nordamerika
+// Sammelt stündliche Flughafen-Messwerte (METAR, aviationweather.gov) für feste Orte in Nordamerika (und Zürich)
 // und schreibt je Station data/metar/<ICAO>.json (gleiches Format wie data/lmu.json) plus data/metar/index.json.
 // Grund: Brightsky hat dort keine Stationen, und aviationweather.gov lässt sich aus dem Browser nicht direkt abfragen
 // und hält nur ca. 15 Tage vor – deshalb sammeln wir selbst. Läuft über .github/workflows/metar.yml.
@@ -12,6 +12,8 @@ const STATIONS = [
   ['KMGN', 'Petoskey / Harbor Springs'], ['KDET', 'Detroit (City Airport)'],['KDCY', 'Washington, Indiana'],
   ['KNYC', 'New York (Central Park)'],   ['CYTZ', 'Toronto (Billy Bishop)'],['CYUL', 'Montréal'],
   ['KBTR', 'Baton Rouge'],
+  // Europa ohne DWD-/SYNOP-Station in Bright Sky (Temperatur in ganzen Grad, kein Niederschlag in der Meldung)
+  ['LSZH', 'Zürich (Flughafen Kloten)'],
 ];
 const DIR = path.join(__dirname, '..', 'data', 'metar');
 const KEEP_DAYS = 75, API = 'https://aviationweather.gov/api/data';
