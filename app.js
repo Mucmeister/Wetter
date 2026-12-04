@@ -34,7 +34,10 @@ const MOS_SHARE = {d1:0.11, d2:0.11, d4:0.11, d6:0.10};
 // Rechnet MOSMIX für genau die Station, an der wir messen, verdient es bis Tag 3 deutlich mehr Gewicht.
 // Rückrechnung MOSMIX-Archiv 23.11.–03.12.2026, 7 Orte mit gleicher Station (68 Ort-Tage): Fehler Tag 1 1,17° → 1,11°,
 // Tag 2 1,26° → 1,19°, Tag 3 unverändert; ab Tag 4 bleibt es bei 11 %. Bei anderer Station (6 Orte inkl. LMU) brachte mehr MOSMIX nichts.
-const MOS_SAME = {d1:0.45, d2:0.30};
+// Nachprüfung je Ort (04.12.2026, gleicher Zeitraum): Der Gewinn kam fast nur aus Garmisch (Tag 1 1,89° → 1,50°); in Nürnberg,
+// Bremen und München-Stadt wurde es schlechter, Freiburg/Lenggries leicht besser, Kreuth gemischt → vorerst wieder aus (11 % überall).
+// Neu prüfen, wenn das MOSMIX-Archiv 6–8 Wochen umfasst (dann evtl. je Station nach gemessener Treffsicherheit).
+const MOS_SAME = {};
 const stationKey = n => String(n || '').toUpperCase().replace(/Ä/g,'AE').replace(/Ö/g,'OE').replace(/Ü/g,'UE').replace(/ß/g,'SS').replace(/[^A-Z]/g,'');
 function mosSameStation(st, mos){
   if(!st || !mos || !mos.src || !st.name || (st.by || '').includes('LMU') || (st.by || '').includes('METAR')) return false;
@@ -64,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -715,7 +718,7 @@ function build(data){
   }
   const ST = data.stats || null;
   const W0 = ST && ST.W ? ST.W : weightsFrom({}, false);
-  const mosSame = !!(per[MOS.id] && mosSameStation(ST && ST.station, data.mos));
+  const mosSame = Object.keys(MOS_SAME).length > 0 && !!(per[MOS.id] && mosSameStation(ST && ST.station, data.mos));
   const W = mosSame ? boostMos(W0) : W0;
   const avail = ALL_MODELS.filter(m => per[m.id] && per[m.id].temperature_2m && per[m.id].temperature_2m.some(v=>v!=null));
 
