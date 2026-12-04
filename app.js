@@ -64,7 +64,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -159,15 +159,33 @@ async function loadAll(lat, lon, force){
   const nearLMU = km(lat, lon, LMU.lat, LMU.lon) <= LMU.radiusKm;
   const lmuNow = (DEMO || !nearLMU) ? Promise.resolve(null)
     : getJSON('https://raw.githubusercontent.com/Mucmeister/wetter/live/now.json?t=' + Math.floor(Date.now()/6e4), 6000).catch(() => null);
+  const chNow = (DEMO || !inCH(lat, lon)) ? Promise.resolve(null) : loadChNow(lat, lon).catch(() => null);
   const live = DEMO ? [null,null,null] : [loadRadar(lat, lon),
     getJSON(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, 6000).catch(() => null),
     getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null)];
   const d0 = await loadAll2(lat, lon, force);
   // Live-Daten (Radar, Warnungen, Messwert): höchstens 2,5 s warten, sonst später nachreichen
-  const liveAll = Promise.all([...live, lmuNow]).then(([radar, alerts, current, lmu]) => ({radar, alerts, current, lmuNow: lmu}));
+  const liveAll = Promise.all([...live, lmuNow, chNow]).then(([radar, alerts, current, lmu, ch]) => ({radar, alerts, current, lmuNow: lmu, chNow: ch}));
   const quick = await Promise.race([liveAll, new Promise(r => setTimeout(() => r(null), 2500))]);
   if(quick) return {...d0, ...quick};
-  return {...d0, radar:null, alerts:null, current:null, lmuNow:null, liveP: liveAll};
+  return {...d0, radar:null, alerts:null, current:null, lmuNow:null, chNow:null, liveP: liveAll};
+}
+// Aktuelle 10-Minuten-Werte der zwei nächsten MeteoSchweiz-Stationen (max. 20 km; die Höhe prüft build); Datei „t_now“, Zeitstempel in UTC
+async function loadChNow(lat, lon){
+  const near = (await ownIndex('ch')).map(s => ({...s, d: km(lat, lon, s.lat, s.lon)})).filter(s => s.d <= 20).sort((a,b) => a.d - b.d).slice(0, 2);
+  const one = async st => {
+    const id = st.id.toLowerCase();
+    const r = await fetch(`https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/${id}/ogd-smn_${id}_t_now.csv`, {signal: AbortSignal.timeout(6000)});
+    if(!r.ok) return null;
+    const L = (await r.text()).trim().split(/\r?\n/), H = L[0].split(';'), iT = H.indexOf('tre200s0'), iZ = H.indexOf('reference_timestamp');
+    for(let k = L.length - 1; k > 0; k--){
+      const v = L[k].split(';'); if(v[iT] === '' || v[iT] == null) continue;
+      const m = v[iZ].match(/(\d+)\.(\d+)\.(\d+) (\d+):(\d+)/); if(!m) return null;
+      return {t: +v[iT], time: new Date(Date.UTC(+m[3], +m[2]-1, +m[1], +m[4], +m[5])).toISOString(), lat: st.lat, lon: st.lon, h: st.elevation, name: st.name};
+    }
+    return null;
+  };
+  return (await Promise.all(near.map(st => one(st).catch(() => null)))).filter(Boolean);
 }
 // MOSMIX: nächstgelegene DWD-Vorhersagestation (max. 30 km, höchstens 150 m Höhenunterschied)
 async function loadMOS(lat, lon, elev){
@@ -232,7 +250,9 @@ async function loadObs(lat, lon, elev){
     return {name:'LMU-Stadtstation Theresienstraße', by:'Meteorologisches Institut der LMU', dist:dL, elev:j.station.elevation, obs};
   }
   // Nordamerika: nur selbst gesammelte Flughafen-Messwerte (Bright Sky hat dort keine Stationen)
-  if(lon < -50 && lat > 15) return loadMetarObs(lat, lon, elev);
+  if(lon < -50 && lat > 15) return loadOwnObs(lat, lon, elev, OWN_OBS.filter(d => d.dir === 'metar'));
+  // Schweiz: MeteoSchweiz-Stationen haben Vorrang (Bright Sky hat dort keine Messreihen)
+  if(inCH(lat, lon)){ const o = await loadOwnObs(lat, lon, elev); if(o) return o; }
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
   const j = await getJSON(`https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`, 30000);
@@ -248,22 +268,31 @@ async function loadObs(lat, lon, elev){
     if(o.size >= 24*10){ pick = c; same = sm; obs = o; break; }
   }
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
-  if(!pick) return loadMetarObs(lat, lon, elev);
+  if(!pick) return loadOwnObs(lat, lon, elev);
   const named = src.find(s => same(s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
   return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs};
 }
-// Selbst gesammelte Flughafen-Messwerte (METAR) für feste Orte (tools/update-metar.js); gleiche Regeln wie bei DWD-Stationen
-async function loadMetarObs(lat, lon, elev){
-  try{
-    const v = Math.floor(Date.now()/9e5), ix = await getJSON('data/metar/index.json?v=' + v, 8000);
-    const near = ix.stations.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
-      .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d)[0];
-    if(!near) return null;
-    const j = await getJSON(`data/metar/${near.id}.json?v=${v}`, 10000);
-    const s = Date.parse(j.start + ':00Z'), obs = new Map();
-    j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null}); });
-    return obs.size >= 24*10 ? {name: j.station.name, by:'Flughafen-Wetterstation (METAR)', dist: near.d, elev: j.station.elevation, obs} : null;
-  }catch(e){ return null; }
+// Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
+// MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
+const OWN_OBS = [{dir:'ch', by:'MeteoSchweiz'}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
+const inCH = (lat, lon) => lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
+async function ownIndex(dir){
+  const v = Math.floor(Date.now()/9e5);
+  try{ return (await getJSON(`data/${dir}/index.json?v=${v}`, 8000)).stations.map(s => ({...s, dir})); }catch(e){ return []; }
+}
+async function loadOwnObs(lat, lon, elev, dirs = OWN_OBS){
+  const all = (await Promise.all(dirs.map(d => ownIndex(d.dir)))).flat();
+  const near = all.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
+    .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d);
+  for(const n of near.slice(0, 2)){
+    try{
+      const j = await getJSON(`data/${n.dir}/${n.id}.json?v=${Math.floor(Date.now()/9e5)}`, 10000);
+      const s = Date.parse(j.start + ':00Z'), obs = new Map();
+      j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null, g:j.g ? j.g[i] : null}); });
+      if(obs.size >= 24*10) return {name: j.station.name, by: dirs.find(d => d.dir === n.dir).by, dist: n.d, elev: j.station.elevation, obs, id: n.id};
+    }catch(e){}
+  }
+  return null;
 }
 
 /* ============ Fehler je Modell: systematische Abweichung + Treffsicherheit ============ */
@@ -818,6 +847,14 @@ function build(data){
     curObs = {t: LN.t, name: 'LMU-Station Theresienstraße', dist: km(from ? from.lat : P.lat, from ? from.lon : P.lon, LN.lat, LN.lon),
               age: (Date.now() - Date.parse(LN.time))/60e3, fromYou: !!from};
   }
+  // Schweiz: 10-Minuten-Wert der nächsten MeteoSchweiz-Station (≤ 20 km, ähnliche Höhe), wenn frisch (≤ 40 Min.) und frischer oder näher
+  for(const CN of data.chNow || []){
+    const P = state.place || {}, from = P.exact || null, elev = ST && ST.elev;
+    const age = (Date.now() - Date.parse(CN.time))/60e3, dist = km(from ? from.lat : P.lat, from ? from.lon : P.lon, CN.lat, CN.lon);
+    if(CN.t == null || age > 40 || dist > 20 || (elev != null && CN.h != null && Math.abs(CN.h - elev) > 150)) continue;
+    if(!curObs || age <= curObs.age || dist < curObs.dist) curObs = {t: CN.t, name: CN.name, dist, age, fromYou: !!from};
+    break;
+  }
   if(curObs && hourly[nowIdx] && hourly[nowIdx].temp != null){
     // Gemessene Abweichung klingt über die nächsten Stunden ab (Rückrechnung: Fehler in 1 Std. 1,0° → 0,5°, in 3 Std. → 0,8°)
     const delta = clamp(curObs.t - hourly[nowIdx].temp, -5, 5);
@@ -1175,7 +1212,7 @@ function render(place, R){
   </div>
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
-  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
+  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>

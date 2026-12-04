@@ -1,0 +1,25 @@
+name: Messwerte Schweiz (MeteoSchweiz)
+on:
+  schedule:
+    - cron: '22 */3 * * *'   # alle 3 Stunden; 10-Minuten-Werte der letzten Stunden + Lückenfüllung aus den Stundenwerten
+  workflow_dispatch:
+  push:
+    paths: ['tools/update-ch.js', '.github/workflows/ch.yml']
+permissions:
+  contents: write
+concurrency: ch
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: node tools/update-ch.js
+      - name: Änderungen speichern
+        run: |
+          git config user.name "wetter-bot"
+          git config user.email "wetter-bot@users.noreply.github.com"
+          git add data/ch
+          git diff --cached --quiet || (git commit -m "Messwerte Schweiz aktualisiert" && git pull --rebase && git push)
