@@ -86,6 +86,26 @@ const attr = (s, k) => { const m = s.match(new RegExp(k + '="([^"]*)"')); return
     if(g.ms >= 1 || msFc >= 1)
       out.push({name: s.name, river: s.river, lat: s.lat, lon: s.lon, cm: g.cm, ms: g.ms, msFc, fc, limits: s.ms, time: g.time, url: g.url, src: 'HND Bayern'});
   }
+  // Bundeswasserstraßen (Rhein, Elbe, Donau, …) über Pegelonline (WSV): ein Abruf für alle Pegel, nur aktueller Wasserstand.
+  // Grenzen: Hochwasser-Meldestufen M_I–M_III, wo vorhanden; sonst mittleres Hochwasser (MHW) bzw. höchster Schifffahrtswasserstand (HSW);
+  // Tidepegel (Elbe/Weser/Ems an der Küste): Sturmflut ab 1,5 m über mittlerem Tidehochwasser (MThw), schwer ab 2,5 m, sehr schwer ab 3,5 m.
+  const po = await get('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations.json?includeTimeseries=true&includeCurrentMeasurement=true&includeCharacteristicValues=true');
+  let nPo = 0;
+  if(po) for(const st of JSON.parse(po)){
+    const W = (st.timeseries || []).find(t => t.shortname === 'W'); if(!W || !W.currentMeasurement || st.latitude == null) continue;
+    const cv = Object.fromEntries((W.characteristicValues || []).map(c => [c.shortname, c.value])), cm = W.currentMeasurement.value;
+    let lim = null, names = null;
+    if(cv.M_I != null){ lim = [cv.M_I, cv.M_II, cv.M_III].filter(v => v != null); names = lim.map((_, k) => `Meldestufe ${k+1}`); }
+    else if(cv.MThw != null){ lim = [cv.MThw + 150, cv.MThw + 250, cv.MThw + 350]; names = ['Sturmflut', 'schwere Sturmflut', 'sehr schwere Sturmflut']; }
+    else if(cv.MHW != null){ lim = [cv.MHW, cv.HSW].filter(v => v != null).sort((a,b) => a-b); names = lim.map(v => v === cv.MHW ? 'über mittlerem Hochwasser' : 'über höchstem Schifffahrtswasserstand'); }
+    if(!lim || !lim.length || W.unit !== 'cm') continue;
+    if(cm > (cv.HHW != null ? 1.5*cv.HHW : 2*Math.max(...lim))) continue;   // unplausibel (andere Bezugshöhe), z. B. Schnackenburg
+    const k = lim.reduce((a, v, i) => cm >= v ? i + 1 : a, 0);
+    nPo++;
+    if(k >= 1) out.push({name: st.longname.charAt(0) + st.longname.slice(1).toLowerCase(), river: st.water.longname.charAt(0) + st.water.longname.slice(1).toLowerCase(),
+      lat: st.latitude, lon: st.longitude, cm, ms: k, msFc: 0, fc: null, limits: lim, label: names[k-1], time: W.currentMeasurement.timestamp, src: 'Pegelonline (WSV)'});
+  }
+  console.log('Pegelonline geprüft:', nPo);
   // nur schreiben, wenn sich etwas geändert hat (sonst jede Stunde ein Commit)
   const wf = path.join(DIR, 'warnungen.json');
   let prev = null; try{ prev = JSON.stringify(JSON.parse(fs.readFileSync(wf, 'utf8')).pegel); }catch(e){}

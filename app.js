@@ -64,7 +64,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -251,6 +251,11 @@ async function loadObs(lat, lon, elev){
   }
   // Nordamerika: nur selbst gesammelte Flughafen-Messwerte (Bright Sky hat dort keine Stationen)
   if(lon < -50 && lat > 15) return loadOwnObs(lat, lon, elev, OWN_OBS.filter(d => d.dir === 'metar'));
+  // Stadtstationen mit Vorrang im Umkreis (Hamburg: Uni-Stationen bis 8 km statt Flughafen Fuhlsbüttel)
+  for(const d of OWN_OBS.filter(d => d.prefer)){
+    const ix = await ownIndex(d.dir);
+    if(ix.some(s => km(lat, lon, s.lat, s.lon) <= d.prefer)){ const o = await loadOwnObs(lat, lon, elev, [d]); if(o && o.dist <= d.prefer) return o; }
+  }
   // Schweiz: MeteoSchweiz-Stationen haben Vorrang (Bright Sky hat dort keine Messreihen)
   if(inCH(lat, lon)){ const o = await loadOwnObs(lat, lon, elev); if(o) return o; }
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
@@ -274,7 +279,7 @@ async function loadObs(lat, lon, elev){
 }
 // Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
 // MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
-const OWN_OBS = [{dir:'ch', by:'MeteoSchweiz'}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
+const OWN_OBS = [{dir:'hh', by:'Meteorologisches Institut der Universität Hamburg', prefer: 8}, {dir:'ch', by:'MeteoSchweiz'}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
 const inCH = (lat, lon) => lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
 async function ownIndex(dir){
   const v = Math.floor(Date.now()/9e5);
@@ -1212,7 +1217,7 @@ function render(place, R){
   </div>
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
-  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
+  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
@@ -1576,7 +1581,7 @@ function pegelAlerts(){
   const fmt = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', {weekday:'short'}) + ' ' + t.slice(11,16) + ' Uhr'; };
   return state.pegel.list.filter(g => km(P.lat, P.lon, g.lat, g.lon) <= 12).sort((a,b) => Math.max(b.ms, b.msFc) - Math.max(a.ms, a.msFc)).slice(0, 2).map(g => {
     const now = g.ms >= 1, soon = g.msFc > g.ms;
-    const head = `Hochwasser ${g.river} (${g.name}): ` + (now ? `Meldestufe ${g.ms}` : `Meldestufe ${g.msFc} erwartet`);
+    const head = `Hochwasser ${g.river} (${g.name}): ` + (g.label ? g.label : now ? `Meldestufe ${g.ms}` : `Meldestufe ${g.msFc} erwartet`);
     const sub = [g.cm != null ? `jetzt ${g.cm} cm` : '', soon && g.fc ? `bis ${g.fc.max} cm ${fmt(g.fc.at)}${now ? ` (Meldestufe ${g.msFc})` : ''}` : '', g.src].filter(Boolean).join(' · ');
     return ['flood', head, sub];
   });
