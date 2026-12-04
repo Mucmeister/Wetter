@@ -33,7 +33,9 @@ for n, (la, lo) in PLACES.items():
         else: print(n, 'keine passende MOSMIX-Station')
     except Exception as e: print(n, e)
 # Ensembles: Regenwahrscheinlichkeit und Spanne für Hoch/Tief je Tag (8–20 Uhr Ortszeit), für die spätere Prüfung
-ENS = ['ecmwf_ifs025_ensemble','ecmwf_aifs025_ensemble','dwd_icon_seamless_eps','google_weathernext2_ensemble']
+# dwd_icon_d2_eps (2 km, 20 Läufe, nur ~2 Tage) zusätzlich, um zu prüfen, ob es die Regenwahrscheinlichkeit für Tag 0–1 verbessert
+# (dwd_icon_seamless_eps ist in Europa = ICON-EU-EPS, enthält D2-EPS NICHT – geprüft 04.12.2026)
+ENS = ['ecmwf_ifs025_ensemble','ecmwf_aifs025_ensemble','dwd_icon_seamless_eps','google_weathernext2_ensemble','dwd_icon_d2_eps']
 def q(a, p): a = sorted(a); return a[min(len(a)-1, max(0, round(p*(len(a)-1))))]
 rec['ens'] = {}
 for n, (la, lo) in PLACES.items():

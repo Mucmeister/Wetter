@@ -16,6 +16,9 @@ const MODELS = [
   {id:'ncep_gfs_seamless',    name:'NOAA GFS',       by:'NOAA',         ki:false, prior:0.70},
   {id:'ncep_aigfs025',        name:'NOAA AIGFS',     by:'NOAA',         ki:true,  prior:0.75},
 ];
+// Geprüft 04.12.2026 (Rückrechnung, 6 Orte inkl. LMU, Vorlauf 1–5): ICON-CH2, GeoSphere, KNMI-/DMI-Harmonie, CHMI Aladin,
+// GEM, JMA und CMA verbessern die Mischung höchstens um 1 % (JMA/GEM/CMA eher schlechter); nur ICON-CH2 im Gebirge (Garmisch) ~3 %.
+// Nordamerika (16 METAR-Stationen, 15 Tage): NBM, HRRR, RRFS, HRDPS bringen nach der Ortskorrektur keinen Gewinn (US: ±0,5 %). → nicht aufgenommen.
 // Ensembles (Ensemble API). WeatherNext-Mittel geht zusätzlich als eigenes Modell in den Konsens ein.
 const ENSEMBLES = [
   {id:'google_weathernext2_ensemble', name:'Google WeatherNext 2', short:'WeatherNext', ki:true, prior:1.00, asModel:true},
@@ -28,6 +31,31 @@ const WN = ENSEMBLES[0];
 // zählt sie wie ein durchschnittliches Modell (wie WeatherNext); mehr Gewicht erst, wenn das Archiv zeigt, dass sie besser trifft.
 const MOS = {id:'dwd_mosmix', name:'DWD MOSMIX', by:'DWD (MOS)', ki:false, prior:1, mos:true};
 const MOS_SHARE = {d1:0.11, d2:0.11, d4:0.11, d6:0.10};
+// Rechnet MOSMIX für genau die Station, an der wir messen, verdient es bis Tag 3 deutlich mehr Gewicht.
+// Rückrechnung MOSMIX-Archiv 23.11.–03.12.2026, 7 Orte mit gleicher Station (68 Ort-Tage): Fehler Tag 1 1,17° → 1,11°,
+// Tag 2 1,26° → 1,19°, Tag 3 unverändert; ab Tag 4 bleibt es bei 11 %. Bei anderer Station (6 Orte inkl. LMU) brachte mehr MOSMIX nichts.
+const MOS_SAME = {d1:0.45, d2:0.30};
+const stationKey = n => String(n || '').toUpperCase().replace(/Ä/g,'AE').replace(/Ö/g,'OE').replace(/Ü/g,'UE').replace(/ß/g,'SS').replace(/[^A-Z]/g,'');
+function mosSameStation(st, mos){
+  if(!st || !mos || !mos.src || !st.name || (st.by || '').includes('LMU') || (st.by || '').includes('METAR')) return false;
+  if(stationKey(st.name) !== stationKey(mos.src.name)) return false;
+  return st.elev == null || mos.src.h == null || Math.abs(st.elev - mos.src.h) <= 30;
+}
+function boostMos(W0){
+  const W = {...W0};
+  for(const [k, s] of Object.entries(MOS_SAME)){
+    const B = W0[k]; if(!B || !B[MOS.id]) continue;
+    const sh = MOS_SHARE[k], f = (1 - s)/(1 - sh), N = {};
+    for(const id in B) N[id] = {...B[id]};
+    for(const id in N){ const e = N[id];
+      if(id === MOS.id){ if(e.tw) e.tw = [s, s]; continue; }
+      if(e.tw) e.tw = e.tw.map(v => v*f); }
+    const st = Object.keys(N).filter(id => id !== MOS.id).reduce((a, id) => a + (N[id].t || 0), 0);
+    N[MOS.id].t = st*s/(1 - s); N[MOS.id].boost = s;
+    W[k] = N;
+  }
+  return W;
+}
 const ALL_MODELS = [...MODELS, {id:WN.id, name:'Google WeatherNext', by:'Google DeepMind', ki:true, prior:WN.prior, ens:true}, MOS];
 
 // Vorlaufzeit-Klassen für die Gewichtung (Tage im Voraus)
@@ -36,7 +64,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-03.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -651,7 +679,9 @@ function build(data){
     if(M.temperature_2m.filter(v => v != null).length >= 48) per[MOS.id] = M;
   }
   const ST = data.stats || null;
-  const W = ST && ST.W ? ST.W : weightsFrom({}, false);
+  const W0 = ST && ST.W ? ST.W : weightsFrom({}, false);
+  const mosSame = !!(per[MOS.id] && mosSameStation(ST && ST.station, data.mos));
+  const W = mosSame ? boostMos(W0) : W0;
   const avail = ALL_MODELS.filter(m => per[m.id] && per[m.id].temperature_2m && per[m.id].temperature_2m.some(v=>v!=null));
 
   const nowIdx = Math.max(0, time.findIndex(t => t >= now));
@@ -879,7 +909,7 @@ function build(data){
   for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise, set:D.sunset}; break; } }
   if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise, set: fc.daily.sunset};
 
-  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, gauge, alerts: data.alerts, mos: data.mos};
+  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, gauge, alerts: data.alerts, mos: data.mos, mosSame};
 }
 
 // Radar auswerten: Werte in 0,01 mm je 5 Min.; Ort = latlon_position im Raster, dazu Nachbarschaft ±1 Pixel
@@ -1138,7 +1168,7 @@ function render(place, R){
       <p><b>Tageswerte</b> gelten für 8–20 Uhr. Tippe auf einen Tag für Details und alle Modelle.</p>
       <p><b>Niederschlagswahrscheinlichkeit und Spannen</b> stammen aus ${Object.values(R.members).reduce((s,m)=>s+m.P.length,0)} leicht variierten Rechenläufen von Google, ECMWF und DWD. Die Sicherheit der Temperatur richtet sich nach der Breite der Spanne, in der 8 von 10 Läufen liegen: bis 1,5° sehr sicher, bis 3° sicher, bis 4,5° etwas unsicher, bis 6° unsicher, darüber sehr unsicher. Beim Niederschlag zählt, wie klar die Wahrscheinlichkeit zu „ja“ oder „nein“ neigt: ab 90 % bzw. bis 10 % sehr sicher, ab 80 %/bis 20 % sicher, ab 65 %/bis 35 % etwas unsicher, dazwischen unsicher.${R.ST && R.ST.elev!=null ? ` Ort auf ${Math.round(R.ST.elev)} m Höhe${R.ST.hilly? '; im bergigen Gelände zählen fein aufgelöste Modelle (ICON-D2, AROME) in den ersten Tagen mehr':''}.`:''}</p>
       <p class="muted">Google WeatherNext liefert keine Archivdaten; es geht mit festem Anteil ein und erhält die durchschnittliche Ortskorrektur der anderen Modelle.</p>
-      ${R.per[MOS.id] && R.mos ? `<p class="muted"><b>DWD MOSMIX</b> ist keine eigene Modellrechnung, sondern die vom Deutschen Wetterdienst statistisch an Messstationen angepasste Vorhersage (Station ${esc(umlaut(String(R.mos.src.name).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())))}, ${fmt1(R.mos.src.dist)} km). Für sie gibt es noch keine Archivdaten zur Prüfung; bis dahin zählt sie wie ein durchschnittliches Modell (rund 11 %).</p>` : ''}
+      ${R.per[MOS.id] && R.mos ? `<p class="muted"><b>DWD MOSMIX</b> ist keine eigene Modellrechnung, sondern die vom Deutschen Wetterdienst statistisch an Messstationen angepasste Vorhersage (Station ${esc(umlaut(String(R.mos.src.name).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())))}, ${fmt1(R.mos.src.dist)} km). ${R.mosSame ? 'Weil sie für genau die Station rechnet, an der hier gemessen wird, zählt sie für heute bis übermorgen stärker (45 % bzw. 30 %), danach mit rund 11 %. So hat sie in der Rückrechnung am besten getroffen.' : 'Sie rechnet für eine andere Station als die, an der hier gemessen wird, und zählt deshalb mit rund 11 %.'}</p>` : ''}
     </div>
     </div>
   </div>
