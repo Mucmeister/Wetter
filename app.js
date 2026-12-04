@@ -64,7 +64,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-04.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1564,8 +1564,25 @@ function applyNowCond(){
   const n = document.querySelector('.note'); if(n) n.innerHTML = makeSummary(R);
 }
 // Kurze Hinweise, nur wenn sie zutreffen – keine Prosa
+// Hochwasser: Pegel, die eine Meldestufe erreicht haben oder laut Vorhersage erreichen (tools/update-pegel.js, meist leere Liste)
+async function loadPegel(){
+  const j = await getJSON('data/pegel/warnungen.json?v=' + Math.floor(Date.now()/9e5), 8000);
+  const key = JSON.stringify(j.pegel || []), changed = !state.pegel || state.pegel.key !== key;
+  state.pegel = {key, list: j.pegel || []};
+  return changed && state.pegel.list.length > 0;
+}
+function pegelAlerts(){
+  const P = state.place; if(!P || !state.pegel) return [];
+  const fmt = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', {weekday:'short'}) + ' ' + t.slice(11,16) + ' Uhr'; };
+  return state.pegel.list.filter(g => km(P.lat, P.lon, g.lat, g.lon) <= 12).sort((a,b) => Math.max(b.ms, b.msFc) - Math.max(a.ms, a.msFc)).slice(0, 2).map(g => {
+    const now = g.ms >= 1, soon = g.msFc > g.ms;
+    const head = `Hochwasser ${g.river} (${g.name}): ` + (now ? `Meldestufe ${g.ms}` : `Meldestufe ${g.msFc} erwartet`);
+    const sub = [g.cm != null ? `jetzt ${g.cm} cm` : '', soon && g.fc ? `bis ${g.fc.max} cm ${fmt(g.fc.at)}${now ? ` (Meldestufe ${g.msFc})` : ''}` : '', g.src].filter(Boolean).join(' · ');
+    return ['flood', head, sub];
+  });
+}
 function alertsBlock(R, AQ){
-  const out = [], H = R.hourly, i0 = R.nowIdx;
+  const out = [...pegelAlerts()], H = R.hourly, i0 = R.nowIdx;
   // Glätte und Frost in den nächsten 18 Stunden
   const nx = H.slice(i0, i0 + 18).filter(h => h.temp != null);
   const cold = nx.filter(h => h.temp <= 0.5);
@@ -1601,13 +1618,14 @@ function alertsBlock(R, AQ){
     }
   }
   if(!out.length) return '';
-  const IC = {ice:'#9fd3ff', frost:'#9fd3ff', pollen:'#e7c27e', uv:'#ffb347', air:'#c9a0ff'};
+  const IC = {ice:'#9fd3ff', frost:'#9fd3ff', pollen:'#e7c27e', uv:'#ffb347', air:'#c9a0ff', flood:'#5fb4ff'};
   const SY = {
     ice: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" stroke-width="2"/><path d="M9.5 4.5 12 6.5l2.5-2M9.5 19.5 12 17.5l2.5 2" stroke-width="1.6"/>',
     frost: '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z" stroke-width="2"/><path d="M12 9v7" stroke-width="2.4"/>',
     pollen: '<circle cx="12" cy="12" r="2.2" stroke-width="2"/><circle cx="12" cy="5.8" r="2.6" stroke-width="1.8"/><circle cx="12" cy="18.2" r="2.6" stroke-width="1.8"/><circle cx="5.8" cy="12" r="2.6" stroke-width="1.8"/><circle cx="18.2" cy="12" r="2.6" stroke-width="1.8"/>',
     uv: '<circle cx="12" cy="12" r="4.5" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke-width="2"/>',
-    air: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7" stroke-width="2"/>'};
+    air: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7" stroke-width="2"/>',
+    flood: '<path d="M2.5 9c2 0 2-1.5 4-1.5S8.5 9 10.5 9s2-1.5 4-1.5S16.5 9 18.5 9s2-1.5 3-1.5M2.5 14c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5M2.5 19c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5" stroke-width="1.8"/>'};
   return `<div class="card alerts">${out.map(([k, a, b]) => `<div class="al"><svg viewBox="0 0 24 24" fill="none" stroke="${IC[k]}" stroke-linecap="round" stroke-linejoin="round">${SY[k]}</svg><div><b>${a}</b>${b ? `<span>${b}</span>` : ''}</div></div>`).join('')}</div>`;
 }
 function makeSummary(R){
@@ -1799,6 +1817,7 @@ async function load(force){
       (radarEng && radarEng.place(), null),
       data.mos ? null : loadMOS(p.lat, p.lon, data.fc && data.fc.elevation).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
       loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res && alertsBlock(state.res, state.aq.d)) patch({}); }).catch(() => {}),
+      loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
     ]);
   }catch(e){
     if(my === loadSeq) $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">Daten konnten nicht geladen werden: ${esc(e.message||e)}<br>Zum erneuten Versuch nach unten ziehen.</div>`;
