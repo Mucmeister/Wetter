@@ -1,10 +1,10 @@
-name: Messwerte Portugal (IPMA)
+name: Messwerte Portugal (IPMA) + Vorhersage-Archiv
 on:
   schedule:
     - cron: '28 */2 * * *'   # alle 2 Stunden; IPMA liefert nur die letzten 24 Stunden
   workflow_dispatch:
   push:
-    paths: ['tools/update-pt.js', '.github/workflows/pt.yml']
+    paths: ['tools/update-pt.js', 'tools/archive-ipma.js', '.github/workflows/pt.yml']
 permissions:
   contents: write
 concurrency: pt
@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 20}
       - run: node tools/update-pt.js
+      - name: IPMA-Vorhersage archivieren
+        run: node tools/archive-ipma.js || true
       - name: Änderungen speichern
         run: |
           git config user.name "wetter-bot"
