@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-06.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-06.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1151,7 +1151,7 @@ function render(place, R){
 
   const afterWin = +R.now.slice(11,13) >= WIN_END;
   const hlDay = afterWin && R.days[1] ? R.days[1] : today;
-  const hlLabel = afterWin ? 'Morgen 8–20 Uhr' : 'Heute 8–20 Uhr';
+  const hlLabel = afterWin ? 'Vorhersage morgen · 8–20 Uhr' : 'Heute · 8–20 Uhr';
 
   // Text-Zusammenfassung
   const summary = makeSummary(R);
@@ -1195,8 +1195,11 @@ function render(place, R){
     <div class="temp">${r0(c.temp)}°</div>
     ${R.curObs ? `<div class="measured">${R.curObs.t.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1})}° gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}${R.curObs.dist >= 1 ? `<br>(${fmt1(R.curObs.dist)} km ${R.curObs.fromYou ? 'von dir' : 'vom Ortszentrum'}, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`})` : `, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`}`}</div>` : ''}
     <div class="cond">${hc.txt}</div>
-    <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}</span>` : ''}</div>
-    <div class="sub">${hlLabel} · Konsens aus ${R.avail.length} Modellen</div>
+    <div class="daybox">
+      <div class="dlbl">${hlLabel}</div>
+      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}${R.sunlessDays >= 2 && hlDay.sunH >= 1 && hlDay !== today ? ' (unsicher)' : ''}</span>` : ''}</div>
+    </div>
+    <div class="sub">Konsens aus ${R.avail.length} Modellen</div>
     <div class="updated">${updatedTxt()}</div>
   </div>
 
