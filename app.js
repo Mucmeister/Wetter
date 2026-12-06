@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-04.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-06.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -163,15 +163,29 @@ async function loadAll(lat, lon, force){
   const lmuNow = (DEMO || !nearLMU) ? Promise.resolve(null)
     : getJSON('https://raw.githubusercontent.com/Mucmeister/wetter/live/now.json?t=' + Math.floor(Date.now()/6e4), 6000).catch(() => null);
   const chNow = (DEMO || !inCH(lat, lon)) ? Promise.resolve(null) : loadChNow(lat, lon).catch(() => null);
-  const live = DEMO ? [null,null,null] : [loadRadar(lat, lon),
+  const live = DEMO ? [null,null,null,null] : [loadRadar(lat, lon),
     getJSON(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, 6000).catch(() => null),
-    getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null)];
+    getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null),
+    loadSunObs(lat, lon)];
   const d0 = await loadAll2(lat, lon, force);
   // Live-Daten (Radar, Warnungen, Messwert): höchstens 2,5 s warten, sonst später nachreichen
-  const liveAll = Promise.all([...live, lmuNow, chNow]).then(([radar, alerts, current, lmu, ch]) => ({radar, alerts, current, lmuNow: lmu, chNow: ch}));
+  const liveAll = Promise.all([...live, lmuNow, chNow]).then(([radar, alerts, current, sunObs, lmu, ch]) => ({radar, alerts, current, sunObs, lmuNow: lmu, chNow: ch}));
   const quick = await Promise.race([liveAll, new Promise(r => setTimeout(() => r(null), 2500))]);
   if(quick) return {...d0, ...quick};
-  return {...d0, radar:null, alerts:null, current:null, lmuNow:null, chNow:null, liveP: liveAll};
+  return {...d0, radar:null, alerts:null, current:null, sunObs:null, lmuNow:null, chNow:null, liveP: liveAll};
+}
+// Gemessene Sonnenscheindauer (DWD-Stationen über Bright Sky, max. 25 km): letzte 4 Tage bis jetzt, Stundenwerte in Minuten
+// (gelten wie bei Open-Meteo für die Stunde vor dem Zeitstempel). Ersetzt für heute die vergangenen Stunden
+// und erkennt anhaltenden Hochnebel. Nur Stationen, die Sonnenschein melden; Höhe prüft build.
+function loadSunObs(lat, lon){
+  const from = new Date(Date.now() - 4*86400e3).toISOString().slice(0,13) + ':00', to = new Date().toISOString().slice(0,16);
+  return getJSON(`https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=25000&date=${from}&last_date=${to}&tz=Etc/UTC`, 8000)
+    .then(j => {
+      if(!j || !j.weather || !j.sources) return null;
+      const src = {}; j.sources.forEach(x => src[x.id] = x);
+      const w = j.weather.filter(x => x.sunshine != null && src[x.source_id]).map(x => [x.timestamp.slice(0,19) + 'Z', x.sunshine, src[x.source_id].height, src[x.source_id].station_name]);
+      return w.length ? w : null;
+    }).catch(() => null);
 }
 // Aktuelle 10-Minuten-Werte der zwei nächsten MeteoSchweiz-Stationen (max. 20 km; die Höhe prüft build); Datei „t_now“, Zeitstempel in UTC
 async function loadChNow(lat, lon){
@@ -780,6 +794,32 @@ function build(data){
       gust: blend('wind_gusts_10m', i, 't'), rh: blend('relative_humidity_2m', i, 't'), sun: blend('sunshine_duration', i, 't'), pres: blend('pressure_msl', i, 'p'), wdir: blendDir(i)};
   });
 
+  // ===== Gemessene Sonnenscheindauer: vergangene Stunden von heute durch Messwerte ersetzen =====
+  // (Modelle lösen Hochnebel oft zu früh auf; was schon gemessen ist, soll nicht mehr als Vorhersage erscheinen.)
+  // Höhe der Station höchstens 150 m vom Ort entfernt – Bergstationen liegen bei Hochnebel oft in der Sonne.
+  const sunObs = {}; let sunObsName = null;
+  if(data.sunObs){
+    const ref = fc.elevation;
+    for(const [ts, mins, h, nm] of data.sunObs){
+      if(ref != null && h != null && Math.abs(h - ref) > 150) continue;
+      const k = new Date(Date.parse(ts) + off*1000).toISOString().slice(0,16);
+      if(sunObs[k] == null){ sunObs[k] = mins*60; sunObsName ||= nm; }
+    }
+    const today0 = now.slice(0,10);
+    hourly.forEach((h, i) => { if(i <= nowIdx && h.t.slice(0,10) === today0 && sunObs[h.t] != null){ h.sun = sunObs[h.t]; h.sunMeasured = true; } });
+  }
+  // Tage in Folge (vor heute) ohne nennenswerte Sonne – Hinweis, dass die Modelle bei Hochnebel oft zu viel Sonne liefern
+  let sunlessDays = 0;
+  { const m = +now.slice(5,7);
+    if(Object.keys(sunObs).length && (m >= 10 || m <= 3)){
+      for(let d = 1; d <= 3; d++){
+        const day = new Date(Date.parse(now.slice(0,10) + 'T12:00Z') - d*86400e3).toISOString().slice(0,10);
+        let s = 0, n = 0; for(let hr = 1; hr <= 24; hr++){ const k = hr === 24 ? new Date(Date.parse(day + 'T00:00Z') + 86400e3).toISOString().slice(0,16) : `${day}T${String(hr).padStart(2,'0')}:00`; if(sunObs[k] != null){ s += sunObs[k]; n++; } }
+        if(n < 20 || s/3600 >= 0.5) break; sunlessDays++;
+      }
+    }
+  }
+
   // Wahrscheinlichkeit für ≥thr mm Niederschlag im Stundenbereich [i0..i1] (Summe)
   function rainProb(i0, i1, thr){
     const b = bucketFor(leadDay(i0)).k;
@@ -955,7 +995,7 @@ function build(data){
   for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise, set:D.sunset}; break; } }
   if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise, set: fc.daily.sunset};
 
-  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, gauge, alerts: data.alerts, mos: data.mos, mosSame};
+  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
 }
 
 // Radar auswerten: Werte in 0,01 mm je 5 Min.; Ort = latlon_position im Raster, dazu Nachbarschaft ±1 Pixel
@@ -1045,7 +1085,10 @@ function sunPossible(R, day, k){
   if(!R.sun || !R.sun.rise[k] || day.sunDay == null) return '';
   const max = (Date.parse(R.sun.set[k]) - Date.parse(R.sun.rise[k]))/3600e3, v = Math.min(day.sunDay, max);
   const exp = v < 0.5 ? 'kaum Sonne' : `${Math.round(v)} h Sonne`;
-  return `${exp} von ${Math.round(max)} h möglichen`;
+  const isToday = day.d === R.now.slice(0,10);
+  const note = R.sunlessDays >= 2 && v >= 1 ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen (Hochnebel?) – ob er aufreißt, ist unsicher`
+             : isToday && R.sunObsName && +R.now.slice(11,13) >= 10 ? '<br>bisher gemessen, Rest Vorhersage' : '';
+  return `${exp} von ${Math.round(max)} h möglichen${note}`;
 }
 // Taupunkt (Magnus-Formel) und Luftdruck-Tendenz
 function dewTxt(c){
