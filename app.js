@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.12';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.13';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1278,7 +1278,7 @@ function render(place, R){
       <button class="chip" data-l="sat">Satellit</button>
       <button class="chip" data-l="flash">Blitze</button>
       <span class="plegend"><i style="background:linear-gradient(90deg,#62d6ff,#1466c8)"></i>Regen <i style="background:linear-gradient(90deg,#ffb0de,#cc2f93)"></i>Schnee <i style="background:linear-gradient(90deg,#d3c2ff,#6340c9)"></i>Schneeregen</span>
-      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Blitze: DWD (Satellit, letzte 30 Min.) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
+      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
     </div>
   </div>
 
@@ -1928,10 +1928,10 @@ function initMap(place){
       const on = !btn.classList.contains('on'); btn.classList.toggle('on', on);
       if(k === 'radar'){ mapLayers.on = on; if(mapLayers.ownOk) mapLayers.own.setOpacity(on ? .85 : 0); else mapLayers.radar.setOpacity(on ? .75 : 0); }
       if(k === 'flash'){
-        // Blitze vom Satelliten (MTG Lightning Imager, DWD): Flächen mit Blitzen der letzten 30 Minuten
+        // Blitze vom Satelliten (MTG Lightning Imager, DWD): Flächen mit Blitzen der letzten 15 Minuten (30 Min. luden zu langsam)
         if(!mapLayers.flash){ const e = Math.floor((Date.now() - 2*60e3)/60e3)*60e3, iso = t => new Date(t).toISOString().slice(0,19) + '.000Z';
           mapLayers.flash = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers:'dwd:Accumulated_Flash_Area', format:'image/png', transparent:true, version:'1.3.0',
-            time: iso(e - 30*60e3) + '/' + iso(e), opacity: 1, zIndex: 6, className: 'flashl', keepBuffer: 2}).addTo(map); }
+            time: iso(e - 15*60e3) + '/' + iso(e), opacity: 1, zIndex: 6, className: 'flashl', keepBuffer: 2}).addTo(map); }
         else mapLayers.flash.setOpacity(on ? 1 : 0);
       }
       if(k === 'sat'){
