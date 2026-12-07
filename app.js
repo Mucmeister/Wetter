@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.25';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.26';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -295,7 +295,28 @@ async function loadObs(lat, lon, elev){
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
   if(!pick) return loadOwnObs(lat, lon, elev);
   const named = src.find(s => same(s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
-  return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs};
+  const dwdId = (src.find(s => same(s) && s.dwd_station_id) || {}).dwd_station_id;
+  const uhi = await uhiCorrect(lat, lon, dwdId, obs);
+  return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs, uhi};
+}
+// Stadtwärme: Liegt der Ort außerhalb der Stadt, die Station aber im Stadtgebiet, ist die Station vor allem nachts wärmer
+// als der Ort. Die Messwerte werden dann um die Stadtwärme dieser Station verringert (je Monat und Uhrzeit, ermittelt mit
+// tools/uhi.py aus gut einem Jahr Stundenwerten gegenüber den 5 nächsten ländlichen Stationen; nur Stationen mit
+// nachts ≥ 0,5 °C Stadtwärme). Liegt der Ort selbst in der Stadt, bleibt alles unverändert.
+const BER_FMT = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Berlin', month:'numeric', hour:'numeric', hourCycle:'h23'});
+async function uhiCorrect(lat, lon, dwdId, obs){
+  if(!dwdId || !obs) return null;
+  let U = null;
+  try{ U = await getJSON('data/uhi.json?v=' + BUILD, 8000); }catch(e){ return null; }
+  const u = U && U.dwd && U.dwd[dwdId];
+  if(!u || km(lat, lon, u.lat, u.lon) <= u.r) return null;
+  for(const [k, o] of obs){
+    if(o.t == null) continue;
+    const p = {}; BER_FMT.formatToParts(new Date(k + ':00:00Z')).forEach(x => { p[x.type] = x.value; });
+    const off = u.off[+p.month - 1] && u.off[+p.month - 1][+p.hour];
+    if(off != null) o.t = Math.round((o.t - off) * 10) / 10;
+  }
+  return {city: u.city, night: u.night, day: u.day};
 }
 // Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
 // MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
@@ -685,7 +706,7 @@ async function computeAllStats(lat, lon, offSec, tz){
   const XT = {};
   if(station) for(const b of BUCKETS.filter(b => b.k !== 'd6')) XT[b.k] = extStats(D, `temperature_2m_previous_day${b.off}`, D.n);
   return {obsErr, W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, XT, windK,
-          station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev} : null};
+          station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev, uhi:station.uhi || null} : null};
 }
 
 /* ================= Konsens bilden ================= */
@@ -1701,6 +1722,7 @@ function trackBlock(R){
   const st = S.station, T = S.track;
   const where = `<b>${esc(st.name)}</b> (${st.by}, ${fmt1(st.dist)} km entfernt${st.elev!=null? ', '+Math.round(st.elev)+' m':''})`;
   let html = `<div class="explain"><p>Geprüft an echten Messwerten: ${where}.</p>`;
+  if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station liegt im Stadtgebiet von ${esc(st.uhi.city)}, dieser Ort aber außerhalb. Städte sind vor allem nachts wärmer als das Umland – hier im Jahresmittel nachts um ${fmt1(st.uhi.night)}°, im Sommer mehr. Die Messwerte werden deshalb um diesen Betrag (je Monat und Uhrzeit) verringert, bevor sie mit den Modellen verglichen werden.</p>`;
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
     html += `<p><b>Ortskorrektur:</b> Die Modelle lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. Das wird ausgeglichen, getrennt nach Tageszeit und Wetterlage (klare, windstille Stunden extra).</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
