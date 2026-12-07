@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.18';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.19';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -829,6 +829,11 @@ function build(data){
       }
     }
   }
+  // Gemessene Sonnenstunden gestern 8–20 Uhr (für das Symbol der Gestern-Zeile)
+  let ySun = null;
+  { const yd = new Date(Date.parse(now.slice(0,10) + 'T12:00Z') - 86400e3).toISOString().slice(0,10); let s = 0, n = 0;
+    for(let hr = WIN_START + 1; hr <= WIN_END; hr++){ const k = `${yd}T${String(hr).padStart(2,'0')}:00`; if(sunObs[k] != null){ s += sunObs[k]; n++; } }
+    if(n >= 10) ySun = s/3600; }
   // Anhaltender Hochnebel: Die Modelle lösen ihn meist zu früh auf. Bis Ende morgen Symbole/Text höchstens „bewölkt“,
   // solange in den letzten 3 Stunden keine Sonne gemessen wurde (dann hat er sich offenbar aufgelöst).
   let fogHold = false;
@@ -1020,7 +1025,7 @@ function build(data){
   for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise, set:D.sunset}; break; } }
   if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise, set: fc.daily.sunset};
 
-  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, fogHold, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
+  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, fogHold, ySun, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
 }
 
 // Radar auswerten: Werte in 0,01 mm je 5 Min.; Ort = latlon_position im Raster, dazu Nachbarschaft ±1 Pixel
@@ -1207,7 +1212,7 @@ function render(place, R){
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : '';
     if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d)}</div>
       <div class="detail" id="det${i}"></div>`;
-    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp${d.pprob < 0.5 ? " maybe" : ""}">${pp}</div>
+    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div><div class="ic${d.pprob < 0.5 ? " maybe" : ""}">${icon(d.cond.k, d.cond.n)}${pp}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
   }).join('');
@@ -1331,8 +1336,11 @@ function histRow(R, gMin, gMax){
   const d = H.days[H.days.length-1], o = d.o, span = Math.max(1, gMax - gMin);
   const yest = new Date(Date.parse(R.days[0].d + 'T12:00:00Z') - 864e5).toISOString().slice(0,10);
   const l = clamp((o.tmin-gMin)/span*100, 0, 100), w = clamp((o.tmax-o.tmin)/span*100, 3, 100 - l);
-  const rain = o.rain != null && o.rain >= 0.1 ? `<span class="amt">${fmt1(o.rain)} mm</span>` : '';
-  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen</div></div><div class="ist"></div><div class="pp">${rain}</div>
+  // Symbol aus Messwerten: Niederschlag (Schnee bei Höchstwert unter 1°) oder gemessene Sonne; sonst bewölkt
+  const r = o.rain, sun = d.d === yest ? R.ySun : null;
+  const k = r != null && r >= 0.5 ? (o.tmax < 1 ? 'snow' : 'rain') : sun == null ? 'cloud' : sun >= 7 ? 'sun' : sun >= 4 ? 'mostlysun' : sun >= 1.5 ? 'partly' : 'cloud';
+  const rain = r != null && r >= 0.1 ? `<span class="pl">${DROPSYM}${fmt1(r)} mm</span>` : '';
+  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen</div></div><div class="ic">${icon(k, 1)}${rain}</div>
     <div class="mn">${r0(o.tmin)}°</div><div class="bar"><i style="left:${l}%;width:${w}%;background:linear-gradient(90deg,${tempColor(o.tmin)},${tempColor(o.tmax)})"></i></div><div class="mx">${r0(o.tmax)}°</div></div>
     <div class="detail" id="detH"></div>`;
 }

@@ -73,7 +73,7 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .nowi{display:block;height:30px}
 .hr.win .h{color:#fff}
 .hr.out{opacity:.62}
-.days .row{display:grid;column-gap:4px;grid-template-columns:56px 30px 80px 36px minmax(0,1fr) 36px;align-items:center;
+.days .row{display:grid;column-gap:4px;grid-template-columns:54px 70px 36px minmax(0,1fr) 36px;align-items:center;
   padding:10px 16px;border-top:1px solid var(--line);gap:6px;cursor:pointer;font-size:18px;font-weight:500}
 .days .row:first-child{border-top:0}
 .days .d{font-weight:600}
@@ -210,7 +210,9 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:#c0b6a5;--card:rgba(255,255,
 .nightrain,.infl i{color:#e7c27e}
 .hr .p,.days .pp,.legend{color:#7cc4ff}
 .hr .p,.days .pp{white-space:nowrap}
-.days .row.past{opacity:.78}
+.days .row.past{background:rgba(0,0,0,.2);border-bottom:2px solid rgba(243,238,228,.14);padding-top:7px;padding-bottom:7px;font-size:16px;color:var(--fg2)}
+.days .row.past + .detail + .row{border-top:0}
+.days .row.past .ic svg{width:24px;height:24px;opacity:.8}
 .days .row.past .d{font-weight:500}
 .days .ist{font-size:9.5px;line-height:1.1;color:var(--fg3);text-align:center;text-transform:uppercase;letter-spacing:.3px}
 .histnav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px}
@@ -356,7 +358,7 @@ html{background:#11171c}
 .card h3 .dsw{margin-left:auto;display:inline-flex;background:rgba(255,255,255,.07);border-radius:9px;padding:2px;gap:2px}
 .card h3 .dsw button{all:unset;cursor:pointer;font-size:11.5px;font-weight:600;letter-spacing:.2px;text-transform:none;color:var(--fg3);padding:4px 9px;border-radius:7px}
 .card h3 .dsw button.on{background:rgba(243,238,228,.16);color:var(--fg)}
-.days .row.pm{grid-template-columns:58px 30px minmax(0,1fr) 66px}
+.days .row.pm{grid-template-columns:54px 34px minmax(0,1fr) 66px}
 .days .ptl svg{display:block;width:100%;height:26px;background:rgba(0,0,0,.22);border-radius:4px}
 .days .ptl .dayf{fill:rgba(243,238,228,.09)}
 .days .ptl .tk{stroke:rgba(243,238,228,.25);stroke-width:1}
@@ -365,6 +367,14 @@ html{background:#11171c}
 .days .ptot.maybe{opacity:.62}
 .days .ptot .dry{font-size:12px;font-weight:500;color:var(--fg3)}
 .legend .lc{font-weight:600}.legend .lc.r{color:#6fb6f2}.legend .lc.sl{color:#b49bff}.legend .lc.sn{color:#ff9fd6}
+
+/* 10 Tage: Niederschlag und Böen klein unter dem Wettersymbol */
+.days .ic{display:flex;flex-direction:column;align-items:center;min-width:0;line-height:1.15}
+.days .ic .pl{font-size:11.5px;font-weight:700;color:#9fd3ff;white-space:nowrap;margin-top:2px}
+.days .ic .pl .drop{width:7px;height:9px}
+.days .ic .amt{font-size:10.5px;font-weight:500;color:var(--fg3);white-space:nowrap}
+.days .ic .amt.gst{color:#e7c27e;font-weight:600}
+.days .ic.maybe .pl,.days .ic.maybe .amt:not(.gst){opacity:.62}
 </style>
 </head>
 <body>
