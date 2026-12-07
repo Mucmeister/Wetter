@@ -73,7 +73,7 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .nowi{display:block;height:30px}
 .hr.win .h{color:#fff}
 .hr.out{opacity:.62}
-.days .row{display:grid;column-gap:4px;grid-template-columns:68px 32px 60px 36px minmax(0,1fr) 36px;align-items:center;
+.days .row{display:grid;column-gap:4px;grid-template-columns:58px 30px 80px 36px minmax(0,1fr) 36px;align-items:center;
   padding:10px 16px;border-top:1px solid var(--line);gap:6px;cursor:pointer;font-size:18px;font-weight:500}
 .days .row:first-child{border-top:0}
 .days .d{font-weight:600}
@@ -241,7 +241,7 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:#c0b6a5;--card:rgba(255,255,
 .hrow.obs{font-weight:700;color:var(--fg)}
 .days .pp{min-width:0;overflow:hidden}
 .days .pp .amt{display:block;font-size:11.5px;font-weight:500;color:var(--fg3);margin-top:1px;padding-left:9px;overflow:hidden;text-overflow:ellipsis}
-.days .pp.maybe{opacity:.62}
+.days .pp.maybe .pl,.days .pp.maybe .amt:not(.gst){opacity:.62}
 /* Stunden-Diagramm */
 .hchart{overflow-x:auto;scrollbar-width:none;padding:10px 0 8px}
 .hchart::-webkit-scrollbar{display:none}
@@ -346,7 +346,8 @@ html{background:#11171c}
 .card.tap.on h3 .chev{transform:rotate(90deg)}
 .xpanel{display:none}
 .xpanel.open{display:block}
-.days .pp .amt.gst{color:#e7c27e;white-space:nowrap;overflow:visible;line-height:1.2}
+.days .pp .amt.gst{color:#e7c27e;white-space:nowrap;padding-left:0;font-size:11px}
+.days .pp .pl{white-space:nowrap}
 .flashl{filter:sepia(1) saturate(9) hue-rotate(5deg) brightness(1.9) drop-shadow(0 0 2px rgba(255,220,60,.9))}
 .xpanel .dcap{padding:10px 16px 0;margin:0}
 .xpanel .hchart{padding-bottom:12px}
@@ -355,7 +356,7 @@ html{background:#11171c}
 .card h3 .dsw{margin-left:auto;display:inline-flex;background:rgba(255,255,255,.07);border-radius:9px;padding:2px;gap:2px}
 .card h3 .dsw button{all:unset;cursor:pointer;font-size:11.5px;font-weight:600;letter-spacing:.2px;text-transform:none;color:var(--fg3);padding:4px 9px;border-radius:7px}
 .card h3 .dsw button.on{background:rgba(243,238,228,.16);color:var(--fg)}
-.days .row.pm{grid-template-columns:68px 32px minmax(0,1fr) 66px}
+.days .row.pm{grid-template-columns:58px 30px minmax(0,1fr) 66px}
 .days .ptl svg{display:block;width:100%;height:26px;background:rgba(0,0,0,.22);border-radius:4px}
 .days .ptl .dayf{fill:rgba(243,238,228,.09)}
 .days .ptl .tk{stroke:rgba(243,238,228,.25);stroke-width:1}
