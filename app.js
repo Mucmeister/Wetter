@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.9';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.10';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -837,7 +837,7 @@ function build(data){
     if(recent < 1200){
       fogHold = true;
       const end = new Date(Date.parse(now.slice(0,10) + 'T12:00Z') + 2*86400e3).toISOString().slice(0,10);
-      hourly.forEach((h, i) => { if(i >= nowIdx && h.t < end && h.cloud != null){ if(h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } h.stratus = true; } });
+      hourly.forEach((h, i) => { if(i >= nowIdx && h.t < end && h.cloud != null){ if(h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } if(!(h.cm >= 60 || h.ch >= 60)) h.stratus = true; } });   // dichte mittlere/hohe Wolken = Front, kein Hochnebel
       // vergangene Tagstunden von heute ohne gemessene Sonne ebenfalls als bewölkt werten
       hourly.forEach((h, i) => { if(i < nowIdx && h.sunMeasured && h.isDay && (h.sun || 0) < 600 && h.cloud != null){ if(h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } h.stratus = true; } });
     }
