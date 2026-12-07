@@ -341,11 +341,16 @@ html{background:#11171c}
 .hcl{display:flex;height:11px}
 .hcl i{flex:none;display:block;height:100%;padding:0 1px;box-sizing:border-box}
 .hcl i b{display:block;height:100%;background:#d6dbe1;border-radius:2px}
-.hcl.sunr{height:9px;margin-top:3px}
+.hcl5{display:flex}
+.hcl5 i{flex:none;display:flex;flex-direction:column;gap:2px;padding:0 6px;box-sizing:border-box}
+.hcl5 i b{display:block;height:5px;border-radius:1.5px;background:rgba(214,219,225,.12)}
+.hcl5 i b.on{background:#d6dbe1}
+.hcl5 .rl{align-self:center}
+.hcl.sunr{height:9px;margin-top:5px}
 .hcl.sunr i b{background:#ffd23f;border-radius:5px}
 .hcl.sunr i b.mb{background:transparent;border:1.5px dashed #ffd23f;box-sizing:border-box}
-.hcl .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
-.hcl .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
+.hcl .rl,.hcl5 .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
+.hcl .rl em,.hcl5 .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
 .card.tap{cursor:pointer}
 .card.tap h3 .chev{font-style:normal;margin-left:auto;font-size:16px;line-height:1;color:var(--fg3);transition:transform .2s}
 .card.tap.on h3 .chev{transform:rotate(90deg)}
