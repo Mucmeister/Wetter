@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.24';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.25';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -246,7 +246,7 @@ async function loadAll2(lat, lon, force){
   let statsP = null;
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
-    statsP = computeAllStats(lat, lon, fc.value.utc_offset_seconds)
+    statsP = computeAllStats(lat, lon, fc.value.utc_offset_seconds, fc.value.timezone)
       .then(N => { N.t = N.obsErr ? Date.now() - (STATS_MIN - 10)*60e3 : Date.now(); N.v = BUILD; store.set(skey, N); return N; })   // ohne Messwerte wegen Fehler: nach 10 Min. neu
       .catch(() => null);
     if(S && S.v !== BUILD) S = null;
@@ -329,7 +329,7 @@ const BINS = 6, binOf = h => Math.floor(h/4);
 const calmOf = (cl, ws) => { const c = cl.filter(v => v != null), w = ws.filter(v => v != null);
   return c.length >= 3 && w.length >= 3 && mean(c) < 30 && mean(w) < 10 ? 1 : 0; };
 const biasOf = (w, h, calm) => !w || !w.bias ? 0 : w.bias2 ? w.bias2[calm ? 1 : 0][binOf(h)] : w.bias[binOf(h)];
-function prepPrev(prev, obsInfo, offH){
+function prepPrev(prev, obsInfo, loc){
   const H = prev.hourly, time = H.time, per = splitByModel(H, MODELS.map(m=>m.id));
   const n = time.length, obsT = new Array(n).fill(null), obsP = new Array(n).fill(null);
   if(obsInfo){
@@ -337,8 +337,9 @@ function prepPrev(prev, obsInfo, offH){
   } else { // ohne Station: Median der jüngsten Modellläufe als Ersatz-Referenz
     for(let i=0;i<n;i++){ obsT[i] = median(MODELS.map(m => per[m.id]?.temperature_2m?.[i])); obsP[i] = median(MODELS.map(m => per[m.id]?.precipitation?.[i])); }
   }
-  const lh = time.map(t => (+t.slice(11,13) + offH + 24) % 24);               // Ortszeit-Stunde
-  const lday = time.map(t => new Date(Date.parse(t+':00Z') + offH*3600e3).toISOString().slice(0,10));
+  const lt = time.map(t => loc(Date.parse(t+':00Z')));                           // Ortszeit inkl. Sommer-/Winterzeit
+  const lh = lt.map(x => +x.slice(11,13));                                        // Ortszeit-Stunde
+  const lday = lt.map(x => x.slice(0,10));
   const nowKey = new Date().toISOString().slice(0,13);
   const past = time.map(t => t.slice(0,13) < nowKey);
   const obsW = new Array(n).fill(null), obsG = new Array(n).fill(null);
@@ -523,7 +524,7 @@ function extBlend(X, ext){
   return out;
 }
 
-async function computeAllStats(lat, lon, offSec){
+async function computeAllStats(lat, lon, offSec, tz){
   const u = urls(lat, lon), offH = Math.round(offSec/3600);
   const [prev, el] = await Promise.all([getJSON(u.prev, 30000), getJSON(u.elev).catch(() => null)]);
   const e = el && el.elevation ? el.elevation.filter(v => v!=null) : null;
@@ -533,7 +534,7 @@ async function computeAllStats(lat, lon, offSec){
   let station = null;
   let obsErr = false;   // Abruf gescheitert (z. B. Bright Sky langsam) ≠ „keine Station in der Nähe“ → dann bald neu versuchen
   try{ station = await loadObs(lat, lon, elev); }catch(err){ station = null; obsErr = true; }
-  const D = prepPrev(prev, station, offH);
+  const D = prepPrev(prev, station, tzLocal(tz, offSec));
   // Regen-Kalibrierung: Wie viel Regen kam tatsächlich, verglichen mit dem Modell-Mittel (1 Tag Vorlauf, 8–20 Uhr)?
   const rday = {};
   if(station) for(let i=0;i<D.n;i++){ const h = D.lh[i]; if(!D.past[i] || h <= WIN_START || h > WIN_END) continue;
@@ -688,11 +689,20 @@ async function computeAllStats(lat, lon, offSec){
 }
 
 /* ================= Konsens bilden ================= */
+// UTC-Zeitpunkt → Ortszeit „YYYY-MM-DDTHH:MM“ mit Sommer-/Winterzeit des Ortes (Zeitzone von Open-Meteo); sonst fester Versatz
+function tzLocal(tz, offSec){
+  let f = null; try{ if(tz) f = new Intl.DateTimeFormat('sv-SE', {timeZone: tz, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}); }catch(e){ f = null; }
+  const c = {};
+  return ms => { const k = Math.floor(ms/60000); if(c[k]) return c[k];
+    let r = null; if(f){ try{ r = f.format(new Date(ms)).replace(' ', 'T'); }catch(e){ r = null; } }
+    if(!r || r.length !== 16) r = new Date(ms + (offSec||0)*1000).toISOString().slice(0,16);
+    return c[k] = r; };
+}
 function localNow(off){ return new Date(Date.now() + off*1000).toISOString().slice(0,13)+':00'; }
 
 function build(data){
   const fc = data.fc, H = fc.hourly, time = H.time, off = fc.utc_offset_seconds;
-  const now = localNow(off);
+  const now = localNow(off), loc = tzLocal(fc.timezone, off);
   const per = splitByModel(H, MODELS.map(m=>m.id));
   const dailyPer = fc.daily ? splitByModel(fc.daily, MODELS.map(m=>m.id)) : {};
 
@@ -726,7 +736,7 @@ function build(data){
     const M = {temperature_2m:A(), precipitation:A(), cloud_cover:A(), wind_speed_10m:A(), wind_gusts_10m:A(), wind_direction_10m:A(), pressure_msl:A(), sunshine_duration:A(), relative_humidity_2m:A()};
     const dz = fc.elevation != null && data.mos.src.h != null ? (data.mos.src.h - fc.elevation)*0.0065 : 0;
     for(const [ts, T, P, C, WS, G, WD, PR, SU, TD] of data.mos.w){
-      const i = ix[new Date(Date.parse(ts) + off*1000).toISOString().slice(0,16)]; if(i == null) continue;
+      const i = ix[loc(Date.parse(ts))]; if(i == null) continue;
       if(T != null) M.temperature_2m[i] = T + dz;
       M.precipitation[i] = P; M.cloud_cover[i] = C; M.wind_speed_10m[i] = WS; M.wind_gusts_10m[i] = G; M.wind_direction_10m[i] = WD; M.pressure_msl[i] = PR;
       M.sunshine_duration[i] = SU == null ? null : SU*60;
@@ -812,7 +822,7 @@ function build(data){
     const ref = fc.elevation;
     for(const [ts, mins, h, nm] of data.sunObs){
       if(ref != null && h != null && Math.abs(h - ref) > 150) continue;
-      const k = new Date(Date.parse(ts) + off*1000).toISOString().slice(0,16);
+      const k = loc(Date.parse(ts));
       if(sunObs[k] == null){ sunObs[k] = mins*60; sunObsName ||= nm; }
     }
     const today0 = now.slice(0,10);
