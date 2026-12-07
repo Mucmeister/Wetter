@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1178,7 +1178,7 @@ function render(place, R){
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
                 : d.nightP!=null && d.nightP>=1 && d.pprob < 0.3 && d.psum < 0.5 ? `<div class="nightrain">Niederschlag nachts</div>` : '';
-    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp">${pp}</div>
+    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp${d.pprob < 0.5 ? " maybe" : ""}">${pp}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
   }).join('');
@@ -1454,15 +1454,13 @@ function vsYesterday(R, hlDay, afterWin){
   return `<div class="vsy">${d === 0 ? `ähnlich warm wie ${word}` : `${Math.abs(d)}° ${d > 0 ? 'wärmer' : 'kälter'} als ${word}`}</div>`;
 }
 
-// Niederschlag in der 10-Tage-Liste: Menge und Art statt „100 %“; Wahrscheinlichkeit nur, wenn sie wirklich unsicher ist
+// Niederschlag in der 10-Tage-Liste: Menge + Verlauf; unsicher (< 50 %) → „vielleicht“ und blasser, keine Prozentwerte
 function rainCell(d){
   if(d.pprob == null || d.pprob < 0.15) return '';
   const wet = (d.fullDay ? d.fullDay.hours : []).filter(h => { const hh = +h.t.slice(11,13); return hh > WIN_START && hh <= WIN_END && (h.prcp||0) >= 0.1; }).length;
-  const k = d.cond.k, snow = k.startsWith('snow'), sleet = k === 'sleet';
-  const word = d.psum < 0.3 ? 'wenig' : wet >= 7 ? (snow ? 'Dauerschnee' : 'anhaltend') : wet >= 3 ? 'zeitweise' : (snow ? 'Schneeschauer' : sleet ? 'Schauer' : 'Schauer');
-  const pct = d.pprob < 0.7 ? `${Math.round(d.pprob*10)*10} %` : '';
-  if(d.psum < 0.1) return `${DROPSYM}${Math.round(d.pprob*10)*10}%`;
-  return `${DROPSYM}${fmt1(d.psum)} mm<span class="amt">${word}${pct ? ' · ' + pct : ''}</span>`;
+  const word = d.psum < 0.3 ? 'wenig' : wet >= 7 ? 'anhaltend' : wet >= 3 ? 'zeitweise' : 'Schauer';
+  if(d.psum < 0.1) return '';
+  return `${DROPSYM}${fmt1(d.psum)} mm<span class="amt">${d.pprob < 0.5 ? 'vielleicht' : word}</span>`;
 }
 
 // Regenbalken: nur sichtbar, wenn in den nächsten 2 Stunden laut Radar Regen fällt

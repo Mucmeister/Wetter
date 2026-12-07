@@ -73,7 +73,7 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .nowi{display:block;height:30px}
 .hr.win .h{color:#fff}
 .hr.out{opacity:.62}
-.days .row{display:grid;column-gap:4px;grid-template-columns:78px 34px 46px 36px 1fr 36px;align-items:center;
+.days .row{display:grid;column-gap:4px;grid-template-columns:68px 32px 60px 36px minmax(0,1fr) 36px;align-items:center;
   padding:10px 16px;border-top:1px solid var(--line);gap:6px;cursor:pointer;font-size:18px;font-weight:500}
 .days .row:first-child{border-top:0}
 .days .d{font-weight:600}
@@ -236,7 +236,9 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:rgba(243,238,228,.6);--card:
 .hrow.head{font-size:11px;color:var(--fg3);border-top:0}
 .hrow .n{text-align:left;display:flex;align-items:center}
 .hrow.obs{font-weight:700;color:var(--fg)}
-.days .pp .amt{display:block;font-size:10.5px;font-weight:500;color:var(--fg3);margin-top:1px;padding-left:9px}
+.days .pp{min-width:0;overflow:hidden}
+.days .pp .amt{display:block;font-size:10.5px;font-weight:500;color:var(--fg3);margin-top:1px;padding-left:9px;overflow:hidden;text-overflow:ellipsis}
+.days .pp.maybe{opacity:.62}
 /* Stunden-Diagramm */
 .hchart{overflow-x:auto;scrollbar-width:none;padding:10px 0 8px}
 .hchart::-webkit-scrollbar{display:none}
