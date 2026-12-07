@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.20';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.21';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1257,7 +1257,7 @@ function render(place, R){
     <h3>${svgCal()} 10 Tage<span class="dsw"><button data-m="t" class="${dmode() === 't' ? 'on' : ''}">Temperatur</button><button data-m="p" class="${dmode() === 'p' ? 'on' : ''}">Niederschlag</button></span></h3>
     ${dmode() === 'p' ? `<div class="legend">${DROPSYM} Niederschlag 0–24 Uhr, Menge pro Tag<span class="lg2">Helles Feld 8–20 Uhr · <b class="lc r">Regen</b> <b class="lc sl">Schneeregen</b> <b class="lc sn">Schnee</b> · blass = unsicher</span></div>`
       : `<div class="legend">Tageswerte 8–20 Uhr · ${DROPSYM} Niederschlag 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>`}
-    <div class="days">${dmode() === 'p' ? '' : histRow(R, gMin, gMax)}${days}</div>
+    <div class="days">${dmode() === 'p' ? histPRow(R) : histRow(R, gMin, gMax)}${days}</div>
   </div>
 
   <div class="tsec">Jetzt</div>
@@ -1342,6 +1342,25 @@ function histRow(R, gMin, gMax){
   const rain = r != null && r >= 0.1 ? `<span class="pl">${DROPSYM}${fmt1(r)} mm</span>` : '';
   return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen<i class="chev">›</i></div></div><div class="ic">${icon(k, 1)}${rain}</div>
     <div class="mn">${r0(o.tmin)}°</div><div class="bar"><i style="left:${l}%;width:${w}%;background:linear-gradient(90deg,${tempColor(o.tmin)},${tempColor(o.tmax)})"></i></div><div class="mx">${r0(o.tmax)}°</div></div>
+    <div class="detail" id="detH"></div>`;
+}
+// Gestern in der Niederschlagsansicht: gemessener Niederschlag je Stunde (Schnee, wenn unter 1 °C gemessen)
+function histPRow(R){
+  const H = R.ST && R.ST.hist; if(!H || !H.days.length) return '';
+  const d = H.days[H.days.length-1];
+  const yest = new Date(Date.parse(R.days[0].d + 'T12:00:00Z') - 864e5).toISOString().slice(0,10);
+  if(!d.obsP || d.obsP.filter(v => v != null).length < 20) return '';
+  const hours = d.obsP.map((v, j) => ({prcp: v, pr: 1, temp: d.obsH[j], snowT: d.obsH[j] != null && d.obsH[j] < 1}));
+  const W = 240, HT = 26, cw = W/24; let bars = '', total = 0;
+  hours.forEach((h, j) => { const v = h.prcp || 0; total += v; if(v < 0.03) return;
+    const col = h.snowT ? '#ff9fd6' : h.temp != null && h.temp < 2 ? '#b49bff' : '#6fb6f2';
+    const bh = Math.max(2.5, Math.sqrt(Math.min(v, 3)/3)*(HT - 3));
+    bars += `<rect x="${(j*cw + 1).toFixed(1)}" y="${(HT - bh).toFixed(1)}" width="${(cw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${col}"/>`; });
+  const day = `<rect x="${8*cw}" y="0" width="${12*cw}" height="${HT}" class="dayf"/>`;
+  const ticks = [6, 12, 18].map(hh => `<line x1="${hh*cw}" x2="${hh*cw}" y1="${HT - 3}" y2="${HT}" class="tk"/>`).join('');
+  const tot = total < 0.1 ? '<span class="dry">trocken</span>' : `${fmt1(total)}&nbsp;mm<span class="amt">gemessen</span>`;
+  return `<div class="row past pm"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen<i class="chev">›</i></div></div><span></span>
+    <div class="ptl"><svg viewBox="0 0 ${W} ${HT}" preserveAspectRatio="none">${day}${ticks}${total < 0.1 ? '' : bars}</svg></div><div class="ptot">${tot}</div></div>
     <div class="detail" id="detH"></div>`;
 }
 function toggleHist(forceOpen){
