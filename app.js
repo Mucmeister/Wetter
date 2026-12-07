@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-06.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -85,6 +85,7 @@ const mean = a => { const s=a.filter(v=>v!=null&&!isNaN(v)); return s.length? s.
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const r0 = v => v==null? '–' : Math.round(v);
 const fmt2 = v => v==null? '–' : (Math.round(v*100)/100).toLocaleString('de-DE',{minimumFractionDigits:2});
+const atHour = hh => +String(hh).slice(0,2) === 0 && String(hh).length <= 2 ? 'ab Mitternacht' : `ab etwa ${hh} Uhr`;
 const fmt1 = v => v==null? '–' : (Math.round(v*10)/10).toLocaleString('de-DE');
 const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 const dayName = (iso, i) => i===0 ? 'Heute' : WD[new Date(iso+'T12:00:00Z').getUTCDay()];
@@ -791,7 +792,11 @@ function build(data){
     // Regenwahrscheinlichkeit dieser Stunde
     const pr = rainProb(i, i, 0.1);
     const isDay = (() => { for(const m of MODELS){ const v = per[m.id]?.is_day?.[i]; if(v!=null) return v; } const h=+t.slice(11,13); return h>=7&&h<18?1:0; })();
-    return {t, i, temp, base: temp, prcp, cloud, pr, isDay, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
+    // Spanne der Ensemble-Läufe für diese Stunde (10–90 %), später auf den Konsens zentriert
+    let tq = null; const ej = ensTimeIdx[t];
+    if(ej != null){ const v = []; for(const M of Object.values(members)) for(const a of M.T){ if(a[ej] != null) v.push(a[ej]); }
+      if(v.length >= 20){ v.sort((x,y) => x-y); const q = p => v[Math.round(p*(v.length-1))]; tq = [q(.1) - q(.5), q(.9) - q(.5)]; } }
+    return {t, i, temp, base: temp, prcp, cloud, pr, isDay, tq, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
       feels: blend('apparent_temperature', i, 't'), wind: blend('wind_speed_10m', i, 't'),
       gust: blend('wind_gusts_10m', i, 't'), rh: blend('relative_humidity_2m', i, 't'), sun: blend('sunshine_duration', i, 't'), pres: blend('pressure_msl', i, 'p'), wdir: blendDir(i)};
   });
@@ -1158,28 +1163,23 @@ function render(place, R){
   // Text-Zusammenfassung
   const summary = makeSummary(R);
 
-  // Stunden: nächste 26 h
-  const hrs = R.hourly.slice(R.nowIdx, R.nowIdx+26).map((h, j) => {
-    const hh = +h.t.slice(11,13);
-    const inWin = hh>=WIN_START && hh<=WIN_END;
-    const pr = h.pr!=null && h.pr>=0.2 && h.prcp>=0.05 ? DROPSYM + Math.round(h.pr*10)*10+'%' : '';
-    return `<div class="hr ${inWin?'win':'out'}"><div class="t">${j===0?'Jetzt':String(hh).padStart(2,'0')}</div>
-      <div class="p">${pr}</div>${j===0 ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(R))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}<div class="h">${r0(h.temp)}°</div></div>`;
-  }).join('');
+  // Stunden: nächste 26 h als Diagramm
+  const hrs = hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+26), {first: 'Jetzt'});
 
   // 10 Tage
-  const gMin = Math.min(...R.days.map(d=>d.tmin)), gMax = Math.max(...R.days.map(d=>d.tmax));
+  const gMin = Math.min(...R.days.map(d => d.range ? Math.min(d.tmin, d.range.lo[0]) : d.tmin)), gMax = Math.max(...R.days.map(d => d.range ? Math.max(d.tmax, d.range.hi[1]) : d.tmax));
   const span = Math.max(1, gMax-gMin);
   const days = R.days.map((d,i) => {
     const l = (d.tmin-gMin)/span*100, w = (d.tmax-d.tmin)/span*100;
     const grad = `linear-gradient(90deg, ${tempColor(d.tmin)}, ${tempColor(d.tmax)})`;
     const dot = i===0 && !afterWin && c.temp!=null ? `<b style="left:calc(${clamp((c.temp-gMin)/span*100,0,100)}% - 4.5px)"></b>` : '';
-    const pp = d.pprob>=0.15 ? DROPSYM + Math.round(d.pprob*10)*10+'%' + (d.psum >= 0.1 ? `<span class="amt">${fmt1(d.psum)} mm</span>` : '') : '';
+    const pp = rainCell(d);
+    const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
                 : d.nightP!=null && d.nightP>=1 && d.pprob < 0.3 && d.psum < 0.5 ? `<div class="nightrain">Niederschlag nachts</div>` : '';
     return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp">${pp}</div>
-      <div class="mn">${r0(d.tmin)}°</div><div class="bar"><i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
+      <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
   }).join('');
 
@@ -1201,6 +1201,7 @@ function render(place, R){
       <div class="dlbl">${hlLabel}</div>
       <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}${R.sunlessDays >= 2 && hlDay.sunH >= 1 && hlDay !== today ? ' (unsicher)' : ''}</span>` : ''}</div>
     </div>
+    ${vsYesterday(R, hlDay, afterWin)}
     <div class="sub">Konsens aus ${R.avail.length} Modellen</div>
     <div class="updated">${updatedTxt()}</div>
   </div>
@@ -1211,14 +1212,14 @@ function render(place, R){
   <div class="card">
     <div class="note">${summary}</div>
     ${rainChart(R)}
-    <div class="hours">${hrs}</div>
+    ${hrs}
   </div>
 
   ${alertsBlock(R, state.aq && state.aq.key === state.place.lat + ',' + state.place.lon ? state.aq.d : null)}
 
   <div class="card">
     <h3>${svgCal()} 10-Tage-Vorhersage · 8–20 Uhr</h3>
-    <div class="legend">${DROPSYM} Niederschlagswahrscheinlichkeit zwischen 8 und 20 Uhr</div>
+    <div class="legend">${DROPSYM} Niederschlag 8–20 Uhr · blasse Balkenenden: Unsicherheit</div>
     <div class="days">${histRow(R, gMin, gMax)}${days}</div>
   </div>
 
@@ -1387,11 +1388,7 @@ function toggleDetail(i, forceOpen){
 }
 function dayDetail(d, i){
   const F = d.fullDay;
-  const hrs = F.hours.map(h => {
-    const hh = +h.t.slice(11,13), inWin = hh>=WIN_START && hh<=WIN_END;
-    const pr = h.pr!=null && h.pr>=0.2 && h.prcp>=0.05 ? DROPSYM + Math.round(h.pr*10)*10+'%' : '';
-    return `<div class="hr ${inWin?'win':'out'}"><div class="t">${String(hh).padStart(2,'0')}</div><div class="p">${pr}</div>${(c => icon(c.k, c.n))(hourCond(h))}<div class="h">${r0(h.temp)}°</div></div>`;
-  }).join('');
+  const hrs = hourChart(F.hours, {cw: 46, iconSize: 26});
   const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+' mm');
   const lo = Math.min(...d.byModel.map(x=>x.tmin), d.tmin), hi = Math.max(...d.byModel.map(x=>x.tmax), d.tmax), sp = Math.max(1, hi-lo);
   const bar = (a,b) => `<div class="bar"><i style="left:${(a-lo)/sp*100}%;width:${Math.max((b-a)/sp*100,4)}%;background:linear-gradient(90deg,${tempColor(a)},${tempColor(b)})"></i></div>`;
@@ -1402,8 +1399,8 @@ function dayDetail(d, i){
     <div class="r">${x.psum==null?'–':fmt1(x.psum)}</div>
     ${inflCell(x.share, maxShare)}</div>`).join('');
   return `
-    <div class="dsec">Ganzer Tag (0–24 Uhr)</div>
-    <div class="hours">${hrs}</div>
+    <div class="dsec">Ganzer Tag (0–24 Uhr) · Fläche um die Kurve: Unsicherheit · Balken: Niederschlag in mm</div>
+    ${hrs}
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
       <div>Niederschlag</div><div>${(() => { const rest = (F.pEarly||0) + (F.pLate||0);
@@ -1415,6 +1412,57 @@ function dayDetail(d, i){
     <div class="mrow head"><div></div><div class="r">Tief</div><div></div><div>Hoch</div><div class="r">mm</div><div>Anteil</div></div>
     <div class="mrow cons"><div class="n">App-Prognose</div><div class="r">${r0(d.tmin)}°</div>${bar(d.tmin,d.tmax)}<div>${r0(d.tmax)}°</div><div class="r">${fmt1(d.psum)}</div><div></div></div>
     ${rows}`;
+}
+
+// Stunden als Diagramm: Uhrzeit, Symbol, Temperaturkurve mit Spanne der Ensembles, darunter Niederschlagsbalken (Höhe = Menge)
+function hourChart(hours, {cw = 54, first = null, iconSize = 30} = {}){
+  const n = hours.length; if(!n) return '';
+  const gid = 'tg' + (hourChart.k = (hourChart.k || 0) + 1);
+  const W = n*cw, HT = 58, HR = 26, x = j => j*cw + cw/2;
+  const T = hours.map(h => h.temp), lo = hours.map(h => h.temp != null && h.tq ? h.temp + h.tq[0] : h.temp), hi = hours.map(h => h.temp != null && h.tq ? h.temp + h.tq[1] : h.temp);
+  const vals = [...T, ...lo, ...hi].filter(v => v != null); if(!vals.length) return '';
+  let mn = Math.min(...vals), mx = Math.max(...vals); if(mx - mn < 4){ const c = (mx+mn)/2; mn = c - 2; mx = c + 2; }
+  const y = v => 20 + (1 - (v - mn)/(mx - mn))*(HT - 28);
+  const pts = hours.map((h,j) => h.temp == null ? null : [x(j), y(h.temp)]);
+  const path = pts.reduce((a, p, j) => p ? a + (a && pts[j-1] ? ' L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) : a, '');
+  const band = hours.every(h => h.tq) ? 'M' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(hi[j]).toFixed(1)}`).join(' L') + ' L' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(lo[j]).toFixed(1)}`).reverse().join(' L') + 'Z' : '';
+  const out = hours.map(h => { const hh = +h.t.slice(11,13); return hh < WIN_START || hh > WIN_END; });
+  const lbl = pts.map((p,j) => p ? `<text x="${p[0]}" y="${(p[1] - 7).toFixed(1)}" class="${out[j] ? 'o' : ''}">${r0(hours[j].temp)}°</text><circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.4"/>` : '').join('');
+  // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 4 mm/h), Farbe nach Art; Wahrscheinlichkeit nur, wenn nicht sicher
+  const bars = hours.map((h,j) => { const v = h.prcp || 0; if(v < 0.05 || (h.pr != null && h.pr < 0.2)) return '';
+    const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
+    const bh = Math.max(2, Math.sqrt(Math.min(v, 4)/4)*(HR - 9)), op = h.pr != null ? 0.45 + 0.55*h.pr : 1;
+    const pr = h.pr != null && h.pr < 0.75 ? `<text x="${x(j)}" y="${HR - 1}" class="pr">${Math.round(h.pr*10)*10}%</text>` : `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
+    return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
+  const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
+    return `<div class="hc ${out[j] ? 'out' : ''}" style="width:${cw}px"><div class="t">${j === 0 && first ? first : String(hh).padStart(2,'0')}</div>${j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
+  return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
+    <svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
+      <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>
+    ${bars ? `<svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px">${bars}</svg>` : ''}</div></div>`;
+}
+
+// „3° wärmer als gestern“: heute gegen gestern gemessen (Rückblick), nach 20 Uhr morgen gegen heute
+function vsYesterday(R, hlDay, afterWin){
+  let ref = null, word = 'gestern';
+  if(afterWin){ ref = R.days[0] && R.days[0].tmax; word = 'heute'; }
+  else { const H = R.ST && R.ST.hist, y = H && H.days[H.days.length - 1];
+    const yd = new Date(Date.parse(R.now.slice(0,10) + 'T12:00:00Z') - 864e5).toISOString().slice(0,10);
+    if(y && y.d === yd && y.o) ref = y.o.tmax; }
+  if(ref == null || hlDay.tmax == null) return '';
+  const d = Math.round(hlDay.tmax - ref);
+  return `<div class="vsy">${d === 0 ? `ähnlich warm wie ${word}` : `${Math.abs(d)}° ${d > 0 ? 'wärmer' : 'kälter'} als ${word}`}</div>`;
+}
+
+// Niederschlag in der 10-Tage-Liste: Menge und Art statt „100 %“; Wahrscheinlichkeit nur, wenn sie wirklich unsicher ist
+function rainCell(d){
+  if(d.pprob == null || d.pprob < 0.15) return '';
+  const wet = (d.fullDay ? d.fullDay.hours : []).filter(h => { const hh = +h.t.slice(11,13); return hh > WIN_START && hh <= WIN_END && (h.prcp||0) >= 0.1; }).length;
+  const k = d.cond.k, snow = k.startsWith('snow'), sleet = k === 'sleet';
+  const word = d.psum < 0.3 ? 'wenig' : wet >= 7 ? (snow ? 'Dauerschnee' : 'anhaltend') : wet >= 3 ? 'zeitweise' : (snow ? 'Schneeschauer' : sleet ? 'Schauer' : 'Schauer');
+  const pct = d.pprob < 0.7 ? `${Math.round(d.pprob*10)*10} %` : '';
+  if(d.psum < 0.1) return `${DROPSYM}${Math.round(d.pprob*10)*10}%`;
+  return `${DROPSYM}${fmt1(d.psum)} mm<span class="amt">${word}${pct ? ' · ' + pct : ''}</span>`;
 }
 
 // Regenbalken: nur sichtbar, wenn in den nächsten 2 Stunden laut Radar Regen fällt
@@ -1646,8 +1694,8 @@ function alertsBlock(R, AQ){
     const wetBefore = H.slice(Math.max(0, i0 - 6), i0 + 1).reduce((a,h) => a + (h.prcp||0), 0) >= 0.3;
     const wetCold = cold.some(h => (h.prcp||0) >= 0.1 && h.pr >= 0.3);
     const tmin = Math.min(...nx.map(h => h.temp)), first = cold[0].t.slice(11,13);
-    if(wetBefore || wetCold) out.push(['ice', first === R.hourly[i0].t.slice(11,13) ? 'Jetzt Glätte möglich' : `Glätte möglich ab etwa ${first} Uhr`, wetCold ? 'Niederschlag bei Frost' : 'nasse Straßen gefrieren']);
-    else if(tmin <= -0.5) out.push(['frost', `Frost bis ${r0(tmin)}°`, `ab etwa ${first} Uhr`]);
+    if(wetBefore || wetCold) out.push(['ice', first === R.hourly[i0].t.slice(11,13) ? 'Jetzt Glätte möglich' : `Glätte möglich ${atHour(first)}`, wetCold ? 'Niederschlag bei Frost' : 'nasse Straßen gefrieren']);
+    else if(tmin <= -0.5) out.push(['frost', `Frost bis ${r0(tmin)}°`, atHour(first)]);
   }
   if(AQ && AQ.hourly){
     const A = AQ.hourly, t = A.time, today = R.days[0] && R.days[0].d;
@@ -1696,13 +1744,13 @@ function makeSummary(R){
     const ch = R.NC.change();
     const P0 = ptypeAt(R, R.nowIdx, true);
     if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.verb}${ch ? `, voraussichtlich bis etwa ${ch.at} Uhr` : ''}`;
-    else if(ch && ch.wet) s = `Laut Radar trocken, ${ch.light ? 'leichter ' + P0.fall : P0.noun} ab etwa ${ch.at} Uhr`;
+    else if(ch && ch.wet) s = `Laut Radar trocken, ${ch.light ? 'leichter ' + P0.fall : P0.noun} ${atHour(ch.at)}`;
     else s = 'Laut Radar trocken in den nächsten 2 Stunden';
     const later = R.hourly.slice(R.nowIdx+3, R.nowIdx+12).find(h => h.pr>=0.5 && h.prcp>=0.2);
-    if(R.NC.rateNow < 0.1 && !(ch && ch.wet) && later) s += `, danach ${ptypeAt(R, later.i).noun} ab etwa ${later.t.slice(11,13)} Uhr`;
+    if(R.NC.rateNow < 0.1 && !(ch && ch.wet) && later) s += `, danach ${ptypeAt(R, later.i).noun} ${atHour(later.t.slice(11,13))}`;
   }
   else if(['rain','thunder','snow','sleet'].includes(nowCond(R).k) || (rainH && rainH.i===R.nowIdx)) s = ptypeAt(R, R.nowIdx, true).it;
-  else if(rainH) s = `${ptypeAt(R, rainH.i).noun} wahrscheinlich ab etwa ${rainH.t.slice(11,13)} Uhr`;
+  else if(rainH) s = `${ptypeAt(R, rainH.i).noun} wahrscheinlich ${atHour(rainH.t.slice(11,13))}`;
   else if(dry) s = 'In den nächsten 12 Stunden trocken';
   else s = ptypeAt(R, R.nowIdx + 3).noun === 'Schnee' ? 'Vereinzelt Schneeschauer möglich' : 'Vereinzelt Schauer möglich';
   const tm = R.days[1];

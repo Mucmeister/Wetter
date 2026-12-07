@@ -198,7 +198,7 @@ body.mapopen{overflow:hidden}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","Inter",sans-serif;font-feature-settings:"tnum" 1}
 
 :root,body,body.night,body.overcast,body.rain,body.snow,body.night.rain,body.night.overcast{--bg1:#0d1a28;--bg2:#163044}
-body{--fg:#f3eee4;--fg2:rgba(243,238,228,.72);--fg3:rgba(243,238,228,.5);--card:rgba(255,255,255,.055);--line:rgba(243,238,228,.10)}
+body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:rgba(243,238,228,.6);--card:rgba(255,255,255,.055);--line:rgba(243,238,228,.10)}
 .card{border:1px solid rgba(243,238,228,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
 .card h3{color:#d9b26f}
 .hero .temp{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","Inter",sans-serif;font-weight:200;letter-spacing:-1px;margin-left:14px}
@@ -237,6 +237,27 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.72);--fg3:rgba(243,238,228,.5);--card:
 .hrow .n{text-align:left;display:flex;align-items:center}
 .hrow.obs{font-weight:700;color:var(--fg)}
 .days .pp .amt{display:block;font-size:10.5px;font-weight:500;color:var(--fg3);margin-top:1px;padding-left:9px}
+/* Stunden-Diagramm */
+.hchart{overflow-x:auto;scrollbar-width:none;padding:10px 0 8px}
+.hchart::-webkit-scrollbar{display:none}
+.hin{position:relative;padding:0 6px;box-sizing:content-box}
+.hheads{display:flex}
+.hc{text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px;flex:none}
+.hc .t{font-size:14px;font-weight:600}
+.hc svg{width:var(--ic);height:var(--ic)}
+.hc.out{opacity:.6}
+.hchart svg.htemp,.hchart svg.hrain{display:block;overflow:visible}
+.htemp .line{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.htemp .band{fill:rgba(243,238,228,.14)}
+.htemp circle{fill:var(--fg)}
+.htemp text{font-size:13.5px;font-weight:600;fill:var(--fg);text-anchor:middle;font-feature-settings:"tnum" 1}
+.htemp text.o{fill:var(--fg2);font-weight:500}
+.hrain text.pr{font-size:10px;font-weight:600;fill:#8fc8f5;text-anchor:middle}
+.detail .hchart{margin:0 -6px}
+.bar i.unc{opacity:.28;filter:blur(1.2px)}
+.vsy{font-size:13px;color:var(--fg2);margin-top:4px}
+.days .nightrain{white-space:normal;font-size:10.5px;line-height:1.15;max-width:74px}
+
 svg.drop,.hr svg.drop,.days svg.drop,.legend svg.drop{width:7px;height:10px;margin:0 2px 0 0;vertical-align:-1px;display:inline-block}
 .legend{font-size:12px;padding:8px 16px 4px}.infl i{background:#d9b26f}
 .iconbtn{background:rgba(243,238,228,.08)}
