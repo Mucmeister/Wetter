@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.10';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.11';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1266,7 +1266,7 @@ function render(place, R){
     <div class="card tap" data-p="pSun"><h3>Sonne<i class="chev">›</i></h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
 
-  <div class="card xpanel" id="pSun"><h3>Sonne und Wolken · nächste 36 Stunden</h3><div class="dcap">Grau: Wolken in großer, mittlerer und geringer Höhe – je kräftiger, desto dichter · Gelb: Sonne</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, clouds: true, temp: false, rain: false})}</div>
+  <div class="card xpanel" id="pSun"><h3>Sonne und Wolken · nächste 36 Stunden</h3><div class="dcap">Grau: Wolken in großer, mittlerer und geringer Höhe – je kräftiger, desto dichter · Gelb: Sonne${R.fogHold ? ', gestrichelt nur falls sich der Hochnebel auflöst' : ''}</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, clouds: true, temp: false, rain: false})}</div>
 
   <div class="card mapcard">
     <h3>${svgRadar()} Niederschlagsradar</h3>
@@ -1488,7 +1488,9 @@ function windRow(hours, cw){
 // Wolken in drei Schichten (hoch/mittel/tief) und Sonne je Stunde
 function cloudRows(hours, cw){
   const row = (k, cls, lb) => `<div class="hcl ${cls}"><span class="rl"><em>${lb}</em></span>${hours.map(h => { const v = h[k]; return `<i style="width:${cw}px"><b style="opacity:${v == null ? 0 : (0.08 + 0.92*v/100).toFixed(2)}"></b></i>`; }).join('')}</div>`;
-  const sun = `<div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600; return `<i style="width:${cw}px"><b style="opacity:${(v < 0.05 ? 0 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
+  // Sonne, die nur bei Auflösung des Hochnebels käme: gestrichelt statt gefüllt
+  const sun = `<div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
+    return `<i style="width:${cw}px"><b class="${maybe ? 'mb' : ''}" style="opacity:${(v < 0.05 ? 0 : maybe ? 0.9 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
   return `<div class="hclouds">${row('ch','hi','hoch')}${row('cm','mi','mittel')}${row('cl','lo','tief')}${sun.replace('<div class="hcl sunr">', '<div class="hcl sunr"><span class="rl"><em>Sonne</em></span>')}</div>`;
 }
 
