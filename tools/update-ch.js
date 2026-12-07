@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATIONS = ['SMA','REH','KLO','WAE','TAE','SHA','BAS','BER','LUZ','GVE','PUY','NEU','LUG','STG','CHU','DAV','SIO','INT','ALT','GLA','VAD','ENG','SAM'];
+const STATIONS = ['SMA','REH','KLO','WAE','TAE','SHA','BAS','BER','KOP','LUZ','GVE','PUY','NEU','LUG','STG','CHU','DAV','SIO','INT','ALT','GLA','VAD','ENG','SAM'];   // KOP = Koppigen (7 km von Burgdorf, Emmental-Ebene; näher als Bern/Zollikofen)
 const BASE = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn';
 const DIR = path.join(__dirname, '..', 'data', 'ch');
 const KEEP_DAYS = 75;
