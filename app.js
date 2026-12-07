@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.13';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.14';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1206,6 +1206,8 @@ function render(place, R){
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
                 : d.nightP!=null && d.nightP>=1 && d.pprob < 0.3 && d.psum < 0.5 ? `<div class="nightrain">${((d.fullDay && d.fullDay.pEarly)||0) >= ((d.fullDay && d.fullDay.pLate)||0) ? 'Niederschlag bis 8 Uhr' : 'Niederschlag ab 20 Uhr'}</div>` : '';
+    if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d)}</div>
+      <div class="detail" id="det${i}"></div>`;
     return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp${d.pprob < 0.5 ? " maybe" : ""}">${pp}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
@@ -1248,8 +1250,9 @@ function render(place, R){
   ${alertsBlock(R, state.aq && state.aq.key === state.place.lat + ',' + state.place.lon ? state.aq.d : null)}
 
   <div class="card">
-    <h3>${svgCal()} 10-Tage-Vorhersage · 8–20 Uhr</h3>
-    <div class="legend">${DROPSYM} Niederschlag 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>
+    <h3>${svgCal()} 10 Tage<span class="dsw"><button data-m="t" class="${dmode() === 't' ? 'on' : ''}">Temperatur</button><button data-m="p" class="${dmode() === 'p' ? 'on' : ''}">Niederschlag</button></span></h3>
+    ${dmode() === 'p' ? `<div class="legend">${DROPSYM} Niederschlag 0–24 Uhr, Menge pro Tag<span class="lg2">Helles Feld 8–20 Uhr · <b class="lc r">Regen</b> <b class="lc sl">Schneeregen</b> <b class="lc sn">Schnee</b> · blass = unsicher</span></div>`
+      : `<div class="legend">Tageswerte 8–20 Uhr · ${DROPSYM} Niederschlag 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>`}
     <div class="days">${histRow(R, gMin, gMax)}${days}</div>
   </div>
 
@@ -1310,6 +1313,8 @@ function render(place, R){
   ${standTxt(R)}</div>`;
 
   document.querySelectorAll('.days .row[data-i]').forEach(r => r.onclick = () => toggleDetail(+r.dataset.i));
+  document.querySelectorAll('.dsw button').forEach(b => b.onclick = e => { e.stopPropagation(); if(dmode() === b.dataset.m) return;
+    store.set('wx:dmode', b.dataset.m); const y = window.scrollY; render(state.place, state.res); window.scrollTo(0, y); });
   const hr = document.querySelector('.days .row.past'); if(hr) hr.onclick = () => toggleHist();
   document.querySelectorAll('.warn').forEach(w => w.onclick = () => w.classList.toggle('open'));
   document.querySelectorAll('.card.tap').forEach(t => t.onclick = () => { const p = document.getElementById(t.dataset.p); if(!p) return; const open = !p.classList.contains('open'); p.classList.toggle('open', open); t.classList.toggle('on', open); if(open) setTimeout(() => p.scrollIntoView({behavior:'smooth', block:'nearest'}), 50); });
@@ -1493,6 +1498,27 @@ function cloudRows(hours, cw){
   const sun = `<div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
     return `<i style="width:${cw}px"><b class="${maybe ? 'mb' : ''}" style="opacity:${(v < 0.05 ? 0 : maybe ? 0.9 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
   return `<div class="hclouds">${row('ch','hi','hoch')}${row('cm','mi','mittel')}${row('cl','lo','tief')}${sun.replace('<div class="hcl sunr">', '<div class="hcl sunr"><span class="rl"><em>Sonne</em></span>')}</div>`;
+}
+
+// 10-Tage-Liste: Ansicht „Temperatur“ (t) oder „Niederschlag“ (p), wird gemerkt
+const dmode = () => store.get('wx:dmode') === 'p' ? 'p' : 't';
+// Niederschlags-Zeitleiste 0–24 Uhr: 24 Stundenbalken (Höhe = Menge, Farbe = Art, Blässe = Unsicherheit), Tagesfeld 8–20 Uhr hell
+function precipLine(d){
+  const F = d.fullDay, H = F && F.hours && F.hours.length >= 20 ? F.hours : null;
+  if(!H) return '<div class="ptl"></div><div class="ptot"></div>';
+  const W = 240, HT = 26, cw = W/24;
+  let bars = '', total = 0, wet = 0, pmax = 0;
+  H.forEach((h, j) => { const v = h.prcp || 0; total += v; if(v >= 0.1) wet++; if(v >= 0.05 && h.pr != null) pmax = Math.max(pmax, h.pr);
+    if(v < 0.03) return;
+    const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
+    const bh = Math.max(2.5, Math.sqrt(Math.min(v, 3)/3)*(HT - 3)), op = h.pr != null ? 0.25 + 0.75*h.pr : 1;
+    bars += `<rect x="${(j*cw + 1).toFixed(1)}" y="${(HT - bh).toFixed(1)}" width="${(cw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${col}" fill-opacity="${op.toFixed(2)}"/>`; });
+  const day = `<rect x="${8*cw}" y="0" width="${12*cw}" height="${HT}" class="dayf"/>`;
+  const ticks = [6, 12, 18].map(hh => `<line x1="${hh*cw}" x2="${hh*cw}" y1="${HT - 3}" y2="${HT}" class="tk"/>`).join('');
+  if(total < 0.2) bars = '';
+  const word = total < 0.2 ? '' : pmax < 0.5 ? 'vielleicht' : total < 0.3 ? 'wenig' : wet >= 12 ? 'anhaltend' : wet >= 4 ? 'zeitweise' : 'Schauer';
+  return `<div class="ptl"><svg viewBox="0 0 ${W} ${HT}" preserveAspectRatio="none">${day}${ticks}${bars}</svg></div>
+    <div class="ptot${word === 'vielleicht' ? ' maybe' : ''}">${total < 0.2 ? '<span class="dry">trocken</span>' : `${fmt1(total)}&nbsp;mm<span class="amt">${word}</span>`}</div>`;
 }
 
 // „3° wärmer als gestern“: heute gegen gestern gemessen (Rückblick), nach 20 Uhr morgen gegen heute
