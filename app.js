@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.8';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.9';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -123,7 +123,7 @@ function splitByModel(block, modelIds){
 }
 
 /* ================= Daten laden ================= */
-const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day';
+const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day';
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 const PAST_DAYS = 46;           // so weit zurück werden alte Vorhersagen geholt
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
@@ -797,11 +797,13 @@ function build(data){
     let tq = null; const ej = ensTimeIdx[t];
     if(ej != null){ const v = []; for(const M of Object.values(members)) for(const a of M.T){ if(a[ej] != null) v.push(a[ej]); }
       if(v.length >= 20){ v.sort((x,y) => x-y); const q = p => v[Math.round(p*(v.length-1))]; tq = [q(.1) - q(.5), q(.9) - q(.5)]; } }
-    return {t, i, temp, base: temp, prcp, cloud, pr, isDay, tq, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
+    return {t, i, temp, base: temp, prcp, cloud, cl: blend('cloud_cover_low', i, 't'), cm: blend('cloud_cover_mid', i, 't'), ch: blend('cloud_cover_high', i, 't'), pr, isDay, tq, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
       feels: blend('apparent_temperature', i, 't'), wind: blend('wind_speed_10m', i, 't'),
       gust: blend('wind_gusts_10m', i, 't'), rh: blend('relative_humidity_2m', i, 't'), sun: blend('sunshine_duration', i, 't'), pres: blend('pressure_msl', i, 'p'), wdir: blendDir(i)};
   });
 
+  { const m = +now.slice(5,7);
+    if(m >= 10 || m <= 3) hourly.forEach(h => { if(h.cl != null && h.cm != null && h.ch != null && h.cl >= 70 && h.cm < 40 && h.ch < 50 && (h.wind == null || h.wind < 20) && (h.prcp || 0) < 0.1) h.stratus = true; }); }
   // ===== Gemessene Sonnenscheindauer: vergangene Stunden von heute durch Messwerte ersetzen =====
   // (Modelle lösen Hochnebel oft zu früh auf; was schon gemessen ist, soll nicht mehr als Vorhersage erscheinen.)
   // Höhe der Station höchstens 150 m vom Ort entfernt – Bergstationen liegen bei Hochnebel oft in der Sonne.
@@ -835,9 +837,9 @@ function build(data){
     if(recent < 1200){
       fogHold = true;
       const end = new Date(Date.parse(now.slice(0,10) + 'T12:00Z') + 2*86400e3).toISOString().slice(0,10);
-      hourly.forEach((h, i) => { if(i >= nowIdx && h.t < end && h.cloud != null && h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } });
+      hourly.forEach((h, i) => { if(i >= nowIdx && h.t < end && h.cloud != null){ if(h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } h.stratus = true; } });
       // vergangene Tagstunden von heute ohne gemessene Sonne ebenfalls als bewölkt werten
-      hourly.forEach((h, i) => { if(i < nowIdx && h.sunMeasured && h.isDay && (h.sun || 0) < 600 && h.cloud != null && h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } });
+      hourly.forEach((h, i) => { if(i < nowIdx && h.sunMeasured && h.isDay && (h.sun || 0) < 600 && h.cloud != null){ if(h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } h.stratus = true; } });
     }
   }
 
@@ -1006,8 +1008,10 @@ function build(data){
         range.width = range.hi[1] - range.hi[0];
       }
     }
-    const cond = condition({cloud, psum, pprob, thunder, fog, temp: (tmax+tmin)/2, isDay:1});
-    return {d, di, tmax, tmin, psum, pprob, cloud, thunder, nightP, fullDay, byModel, sd, cond, minT, bucket:b, range, sunH, sunM, sunDay};
+    const stratus = win.filter(h => h.stratus).length >= win.length*0.6;
+    const gmax = Math.max(0, ...win.map(h => h.gust || 0));
+    const cond = condition({cloud, psum, pprob, thunder, fog, temp: (tmax+tmin)/2, isDay:1, stratus});
+    return {d, di, tmax, tmin, psum, pprob, cloud, thunder, gmax, nightP, fullDay, byModel, sd, cond, minT, bucket:b, range, sunH, sunM, sunDay};
   }).filter(Boolean);
 
   const cur = hourly[nowIdx];
@@ -1066,7 +1070,7 @@ function nowcast(radar, offSec){
 const umlaut = n => String(n||'').replace(/Ae/g,'Ä').replace(/Oe/g,'Ö').replace(/Ue/g,'Ü').replace(/ae/g,'ä').replace(/oe/g,'ö').replace(/(^|[^qQ])ue/g, (m, c) => c + 'ü');   // ohne Lookbehind: ältere iPhones (iOS < 16.4) kennen den nicht
 
 /* ================= Wetterzustand + Icons ================= */
-function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly}){
+function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, stratus}){
   const snow = temp!=null && temp < 1;
   const pr = Math.round(pprob*10)/10;               // so wie die Prozentzahl angezeigt wird
   const wet = hourly ? (psum >= 0.1 && pr >= 0.4) : (pr >= 0.6 && psum >= 1);
@@ -1079,13 +1083,14 @@ function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly}){
                       : {k:'rain', n, txt: psum>(hourly?2.5:10)? 'Starker Regen' : psum<(hourly?0.5:2) ? 'Leichter Regen' : 'Regen'};
   if(showers) return snow ? {k: isDay ? 'snowshower' : 'snowshowernight', txt:'Schneeschauer möglich'} : {k: isDay ? 'showers' : 'showersnight', n: Math.min(n, 2), txt:'Schauer möglich'};
   if(fog >= 0.4) return {k:'fog', txt:'Nebel'};
+  if(stratus && cloud != null && cloud >= 70) return {k:'cloud', txt:'Hochnebel'};
   if(cloud == null) return {k:'partly', txt:'–'};
   if(cloud < 20) return {k: isDay?'sun':'moon', txt: isDay?'Sonnig':'Klar'};
   if(cloud < 50) return {k: isDay?'mostlysun':'mostlymoon', txt: isDay?'Überwiegend sonnig':'Überwiegend klar'};
   if(cloud < 80) return {k: isDay?'partly':'partlynight', txt:'Teils bewölkt'};
   return {k:'cloud', txt:'Bewölkt'};
 }
-function hourCond(h){ return condition({cloud:h.cloud, psum:h.prcp||0, pprob:h.pr||0, thunder:h.thunder, fog:h.fog, temp:h.temp, isDay:h.isDay, hourly:true}); }
+function hourCond(h){ return condition({cloud:h.cloud, psum:h.prcp||0, pprob:h.pr||0, thunder:h.thunder, fog:h.fog, temp:h.temp, isDay:h.isDay, hourly:true, stratus:h.stratus}); }
 
 const SUNSYM = '<svg class="sunsym" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1"/></g></svg>';
 const inflCell = (v, max) => `<div class="infl"><span>${Math.round(v*100)} %</span><i style="width:${Math.max(2, Math.round(v/max*22))}px"></i></div>`;
@@ -1196,7 +1201,7 @@ function render(place, R){
     const l = (d.tmin-gMin)/span*100, w = (d.tmax-d.tmin)/span*100;
     const grad = `linear-gradient(90deg, ${tempColor(d.tmin)}, ${tempColor(d.tmax)})`;
     const dot = i===0 && !afterWin && c.temp!=null ? `<b style="left:calc(${clamp((c.temp-gMin)/span*100,0,100)}% - 4.5px)"></b>` : '';
-    const pp = rainCell(d);
+    const pp = rainCell(d) + (d.gmax >= 50 ? `<span class="amt gst">Böen ${r0(d.gmax)}</span>` : '');
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
@@ -1250,15 +1255,18 @@ function render(place, R){
 
   <div class="tsec">Jetzt</div>
   <div class="grid">
-    <div class="card"><h3>Wind</h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
+    <div class="card tap" data-p="pWind"><h3>Wind<i class="chev">›</i></h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
   </div>
+  <div class="card xpanel" id="pWind"><h3>Wind · nächste 36 Stunden</h3><div class="dcap">Pfeil: wohin der Wind weht · oben Wind, darunter Böen in km/h</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
     ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: ${fmt1(pToday)} mm${(hlDay.pprob||0) < 0.5 ? ', vielleicht' : ''}</div></div></div>`}
-    <div class="card"><h3>Sonne</h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
+    <div class="card tap" data-p="pSun"><h3>Sonne<i class="chev">›</i></h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
+
+  <div class="card xpanel" id="pSun"><h3>Sonne und Wolken · nächste 36 Stunden</h3><div class="dcap">Grau: Wolken in großer, mittlerer und geringer Höhe – je kräftiger, desto dichter · Gelb: Sonne</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, clouds: true, temp: false, rain: false})}</div>
 
   <div class="card mapcard">
     <h3>${svgRadar()} Niederschlagsradar</h3>
@@ -1267,8 +1275,9 @@ function render(place, R){
     <div class="mapbar">
       <button class="chip on" data-l="radar">Radar</button>
       <button class="chip" data-l="warn">DWD-Warnungen</button>
+      <button class="chip" data-l="sat">Satellit</button>
       <span class="plegend"><i style="background:linear-gradient(90deg,#62d6ff,#1466c8)"></i>Regen <i style="background:linear-gradient(90deg,#ffb0de,#cc2f93)"></i>Schnee <i style="background:linear-gradient(90deg,#d3c2ff,#6340c9)"></i>Schneeregen</span>
-      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
+      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
     </div>
   </div>
 
@@ -1302,6 +1311,7 @@ function render(place, R){
   document.querySelectorAll('.days .row[data-i]').forEach(r => r.onclick = () => toggleDetail(+r.dataset.i));
   const hr = document.querySelector('.days .row.past'); if(hr) hr.onclick = () => toggleHist();
   document.querySelectorAll('.warn').forEach(w => w.onclick = () => w.classList.toggle('open'));
+  document.querySelectorAll('.card.tap').forEach(t => t.onclick = () => { const p = document.getElementById(t.dataset.p); if(!p) return; const open = !p.classList.contains('open'); p.classList.toggle('open', open); t.classList.toggle('on', open); if(open) setTimeout(() => p.scrollIntoView({behavior:'smooth', block:'nearest'}), 50); });
   $('#howToggle').onclick = $('.models .teaser').onclick = () => $('.models').classList.toggle('open');
   $('#star').onclick = () => { toggleFav(place); render(place, R); };
   swipeFavs();
@@ -1415,7 +1425,7 @@ function toggleDetail(i, forceOpen){
 }
 function dayDetail(d, i){
   const F = d.fullDay;
-  const hrs = hourChart(F.hours, {cw: 46, iconSize: 26});
+  const hrs = hourChart(F.hours, {cw: 46, iconSize: 26, wind: true, clouds: true});
   const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+'\u00a0mm');
   const lo = Math.min(...d.byModel.map(x=>x.tmin), d.tmin), hi = Math.max(...d.byModel.map(x=>x.tmax), d.tmax), sp = Math.max(1, hi-lo);
   const bar = (a,b) => `<div class="bar"><i style="left:${(a-lo)/sp*100}%;width:${Math.max((b-a)/sp*100,4)}%;background:linear-gradient(90deg,${tempColor(a)},${tempColor(b)})"></i></div>`;
@@ -1426,7 +1436,7 @@ function dayDetail(d, i){
     <div class="r">${x.psum==null?'–':fmt1(x.psum)}</div>
     ${inflCell(x.share, maxShare)}</div>`).join('');
   return `
-    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm</div>
+    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm · darunter Wind und Böen in km/h, Wolken hoch/mittel/tief, Sonne</div>
     ${hrs}
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
@@ -1442,7 +1452,7 @@ function dayDetail(d, i){
 }
 
 // Stunden als Diagramm: Uhrzeit, Symbol, Temperaturkurve mit Spanne der Ensembles, darunter Niederschlagsbalken (Höhe = Menge)
-function hourChart(hours, {cw = 54, first = null, iconSize = 30} = {}){
+function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, clouds = false, temp = true, rain = true, icons = true} = {}){
   const n = hours.length; if(!n) return '';
   const gid = 'tg' + (hourChart.k = (hourChart.k || 0) + 1);
   const W = n*cw, HT = 58, HR = 26, x = j => j*cw + cw/2;
@@ -1462,11 +1472,24 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30} = {}){
     const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
     return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
-    return `<div class="hc ${out[j] ? 'out' : ''}" style="width:${cw}px"><div class="t">${j === 0 && first ? first : String(hh).padStart(2,'0')}</div>${j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
+    return `<div class="hc ${out[j] ? 'out' : ''}" style="width:${cw}px"><div class="t">${j === 0 && first ? first : String(hh).padStart(2,'0')}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
   return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
-    <svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
-      <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>
-    ${bars ? `<svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}</div></div>`;
+    ${temp ? '' : '<!--'}<svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
+      <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>${temp ? '' : '-->'}
+    ${rain && bars ? `<svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}
+    ${wind ? windRow(hours, cw) : ''}${clouds ? cloudRows(hours, cw) : ''}</div></div>`;
+}
+
+// Windzeile: Pfeil (wohin der Wind weht), Mittelwind, darunter Böen – kräftige Böen hervorgehoben
+function windRow(hours, cw){
+  return `<div class="hwind">${hours.map(h => { const w = h.wind, g = h.gust;
+    return `<div class="wc" style="width:${cw}px">${h.wdir != null && w >= 2 ? windArrow(h.wdir) : '<i class="calm">·</i>'}<b>${r0(w)}</b><span class="${g >= 60 ? 'g3' : g >= 45 ? 'g2' : ''}">${r0(g)}</span></div>`; }).join('')}</div>`;
+}
+// Wolken in drei Schichten (hoch/mittel/tief) und Sonne je Stunde
+function cloudRows(hours, cw){
+  const row = (k, cls, lb) => `<div class="hcl ${cls}"><span class="rl"><em>${lb}</em></span>${hours.map(h => { const v = h[k]; return `<i style="width:${cw}px"><b style="opacity:${v == null ? 0 : (0.08 + 0.92*v/100).toFixed(2)}"></b></i>`; }).join('')}</div>`;
+  const sun = `<div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600; return `<i style="width:${cw}px"><b style="opacity:${(v < 0.05 ? 0 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
+  return `<div class="hclouds">${row('ch','hi','hoch')}${row('cm','mi','mittel')}${row('cl','lo','tief')}${sun.replace('<div class="hcl sunr">', '<div class="hcl sunr"><span class="rl"><em>Sonne</em></span>')}</div>`;
 }
 
 // „3° wärmer als gestern“: heute gegen gestern gemessen (Rückblick), nach 20 Uhr morgen gegen heute
@@ -1881,7 +1904,7 @@ function initMap(place){
       scrollWheelZoom:false, boxZoom:false, keyboard:false, tap:false, keepBuffer:4}).setView([place.lat, place.lon], 7);
     mapEl = holder; mapKey = key;
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:12, className:'basemap', keepBuffer:4}).addTo(map);
-    const wms = (layers, op) => L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers, format:'image/png', transparent:true, opacity:op, version:'1.3.0', keepBuffer:4});
+    const wms = (layers, op) => L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers, format:'image/png', transparent:true, opacity:op, version:'1.3.0', keepBuffer:4, zIndex:5});
     mapLayers = {radar: wms('dwd:Niederschlagsradar', .75).addTo(map), warn: null, radarStamp: Math.floor(Date.now()/300e3), on: true, own: null};
     const E = radarEngine();
     if(E){
@@ -1896,13 +1919,20 @@ function initMap(place){
   // Ebenen-Schalter: nur ein-/ausblenden (sofort), nichts neu laden
   document.querySelectorAll('.mapbar .chip').forEach(btn => {
     const k = btn.dataset.l;
-    const isOn = k === 'radar' ? mapLayers.on !== false : !!(mapLayers.warn && mapLayers.warn.options.opacity > 0);
+    const isOn = k === 'radar' ? mapLayers.on !== false : k === 'sat' ? !!(mapLayers.sat && mapLayers.sat.options.opacity > 0) : !!(mapLayers.warn && mapLayers.warn.options.opacity > 0);
     btn.classList.toggle('on', isOn);
     btn.onclick = () => {
       const on = !btn.classList.contains('on'); btn.classList.toggle('on', on);
       if(k === 'radar'){ mapLayers.on = on; if(mapLayers.ownOk) mapLayers.own.setOpacity(on ? .85 : 0); else mapLayers.radar.setOpacity(on ? .75 : 0); }
+      if(k === 'sat'){
+        // EUMETSAT Meteosat-Echtfarbbild (tagsüber Farbe, nachts Infrarot), alle 10 Minuten, ~20 Min. Verzug
+        if(!mapLayers.sat){ const st = Math.floor((Date.now() - 25*60e3)/600e3)*600e3;
+          mapLayers.sat = L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms', {layers:'mtg_fd:rgb_geocolour', format:'image/jpeg', transparent:false, version:'1.3.0',
+            time: new Date(st).toISOString().slice(0,19) + 'Z', opacity: .85, zIndex: 2, maxNativeZoom: 9, keepBuffer: 2}).addTo(map); }
+        else mapLayers.sat.setOpacity(on ? .85 : 0);
+      }
       if(k === 'warn'){
-        if(!mapLayers.warn) mapLayers.warn = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers:'dwd:Warnungen_Gemeinden', format:'image/png', transparent:true, opacity:.55, version:'1.3.0'}).addTo(map);
+        if(!mapLayers.warn) mapLayers.warn = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers:'dwd:Warnungen_Gemeinden', format:'image/png', transparent:true, opacity:.55, version:'1.3.0', zIndex:4}).addTo(map);
         else mapLayers.warn.setOpacity(on ? .55 : 0);
       }
     };
@@ -2090,6 +2120,9 @@ function makeDemo(){
     hourly['apparent_temperature_'+m.id] = hourly['temperature_2m_'+m.id].map(v=>+(v-2.5).toFixed(1));
     hourly['precipitation_'+m.id] = time.map((t,i)=> +(Math.max(0, rainBase(i)*(0.6+rnd()*0.8) - (mi===5?0.3:0))).toFixed(1));
     hourly['cloud_cover_'+m.id] = time.map((t,i)=> Math.round(clamp((rainBase(i)>0?95:40+30*Math.sin(i/7))+ (rnd()-.5)*30,0,100)));
+    hourly['cloud_cover_low_'+m.id] = hourly['cloud_cover_'+m.id].map((v,i)=> Math.round(clamp(v*(i%48<20?0.9:0.3),0,100)));
+    hourly['cloud_cover_mid_'+m.id] = hourly['cloud_cover_'+m.id].map((v,i)=> Math.round(clamp(v*(i%48<20?0.1:0.6),0,100)));
+    hourly['cloud_cover_high_'+m.id] = hourly['cloud_cover_'+m.id].map((v,i)=> Math.round(clamp(v*(i%48<20?0.1:0.8),0,100)));
     hourly['weather_code_'+m.id] = hourly['precipitation_'+m.id].map(v=> v>0.1? 61 : 2);
     hourly['wind_speed_10m_'+m.id] = time.map(()=> +(8+rnd()*10).toFixed(0));
     hourly['wind_gusts_10m_'+m.id] = time.map(()=> +(18+rnd()*20).toFixed(0));

@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#11171c">
 <meta name="format-detection" content="telephone=no">
 <title>Wetter – Modell-Konsens</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://maps.dwd.de; connect-src 'self' https://raw.githubusercontent.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://previous-runs-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.brightsky.dev https://api.bigdatacloud.net https://air-quality-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://maps.dwd.de https://view.eumetsat.int; connect-src 'self' https://raw.githubusercontent.com https://api.open-meteo.com https://ensemble-api.open-meteo.com https://previous-runs-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.brightsky.dev https://api.bigdatacloud.net https://air-quality-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -322,6 +322,32 @@ html{background:#11171c}
 .track .tl{font-size:12px;color:var(--fg3);margin:8px 0 0}
 .track .tl:first-child{margin-top:0}
 .trow .tb i{background:rgba(243,238,228,.38)} .trow.us .tb i{background:#7ed6a0}
+
+/* Zusatzzeilen im Stundendiagramm: Wind, Wolkenschichten, Sonne */
+.hwind{display:flex;margin-top:6px}
+.hwind .wc{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;font-size:13px}
+.hwind .wc .warr{width:16px;height:16px;margin:0 0 2px;color:var(--fg2)}
+.hwind .wc .calm{font-style:normal;height:18px;color:var(--fg3)}
+.hwind .wc b{font-weight:600}
+.hwind .wc span{font-size:12px;font-weight:500;color:var(--fg3)}
+.hwind .wc span.g2{color:#e7c27e}
+.hwind .wc span.g3{color:#ff8f7a;font-weight:700}
+.hclouds{margin-top:8px;display:flex;flex-direction:column;gap:2px}
+.hcl{display:flex;height:11px}
+.hcl i{flex:none;display:block;height:100%;padding:0 1px;box-sizing:border-box}
+.hcl i b{display:block;height:100%;background:#d6dbe1;border-radius:2px}
+.hcl.sunr{height:9px;margin-top:3px}
+.hcl.sunr i b{background:#ffd23f;border-radius:5px}
+.hcl .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
+.hcl .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
+.card.tap{cursor:pointer}
+.card.tap h3 .chev{font-style:normal;margin-left:auto;font-size:16px;line-height:1;color:var(--fg3);transition:transform .2s}
+.card.tap.on h3 .chev{transform:rotate(90deg)}
+.xpanel{display:none}
+.xpanel.open{display:block}
+.days .pp .amt.gst{color:#e7c27e}
+.xpanel .dcap{padding:10px 16px 0;margin:0}
+.xpanel .hchart{padding-bottom:12px}
 </style>
 </head>
 <body>
