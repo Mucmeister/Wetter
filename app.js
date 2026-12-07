@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.7';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1441,10 +1441,10 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30} = {}){
   const band = hours.every(h => h.tq) ? 'M' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(hi[j]).toFixed(1)}`).join(' L') + ' L' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(lo[j]).toFixed(1)}`).reverse().join(' L') + 'Z' : '';
   const out = hours.map(h => { const hh = +h.t.slice(11,13); return hh < WIN_START || hh > WIN_END; });
   const lbl = pts.map((p,j) => p ? `<text x="${p[0]}" y="${(p[1] - 7).toFixed(1)}" class="${out[j] ? 'o' : ''}">${r0(hours[j].temp)}°</text><circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.4"/>` : '').join('');
-  // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 4 mm/h), Farbe nach Art, Zahl = mm; unsichere Stunden blasser
+  // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 2 mm/h), Farbe nach Art, Zahl = mm; unsichere Stunden blasser
   const bars = hours.map((h,j) => { const v = h.prcp || 0; if(v < 0.05 || (h.pr != null && h.pr < 0.2)) return '';
     const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
-    const bh = Math.max(2, Math.sqrt(Math.min(v, 4)/4)*(HR - 9)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
+    const bh = Math.max(2, Math.sqrt(Math.min(v, 2)/2)*(HR - 9)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
     const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
     return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
