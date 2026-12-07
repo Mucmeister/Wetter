@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.7';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.8';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -827,6 +827,19 @@ function build(data){
       }
     }
   }
+  // Anhaltender Hochnebel: Die Modelle lösen ihn meist zu früh auf. Bis Ende morgen Symbole/Text höchstens „bewölkt“,
+  // solange in den letzten 3 Stunden keine Sonne gemessen wurde (dann hat er sich offenbar aufgelöst).
+  let fogHold = false;
+  if(sunlessDays >= 2){
+    const recent = hourly.slice(Math.max(0, nowIdx - 2), nowIdx + 1).reduce((a, h) => a + (h.sunMeasured ? h.sun || 0 : 0), 0);
+    if(recent < 1200){
+      fogHold = true;
+      const end = new Date(Date.parse(now.slice(0,10) + 'T12:00Z') + 2*86400e3).toISOString().slice(0,10);
+      hourly.forEach((h, i) => { if(i >= nowIdx && h.t < end && h.cloud != null && h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } });
+      // vergangene Tagstunden von heute ohne gemessene Sonne ebenfalls als bewölkt werten
+      hourly.forEach((h, i) => { if(i < nowIdx && h.sunMeasured && h.isDay && (h.sun || 0) < 600 && h.cloud != null && h.cloud < 85){ h.cloudModel = h.cloud; h.cloud = 85; } });
+    }
+  }
 
   // Wahrscheinlichkeit für ≥thr mm Niederschlag im Stundenbereich [i0..i1] (Summe)
   function rainProb(i0, i1, thr){
@@ -1003,7 +1016,7 @@ function build(data){
   for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise, set:D.sunset}; break; } }
   if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise, set: fc.daily.sunset};
 
-  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
+  return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, fogHold, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
 }
 
 // Radar auswerten: Werte in 0,01 mm je 5 Min.; Ort = latlon_position im Raster, dazu Nachbarschaft ±1 Pixel
@@ -1094,7 +1107,7 @@ function sunPossible(R, day, k){
   const max = (Date.parse(R.sun.set[k]) - Date.parse(R.sun.rise[k]))/3600e3, v = Math.min(day.sunDay, max);
   const exp = v < 0.5 ? 'kaum Sonne' : `${Math.round(v)} h Sonne`;
   const isToday = day.d === R.now.slice(0,10);
-  const note = R.sunlessDays >= 2 && v >= 1 ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen (Hochnebel?) – ob er aufreißt, ist unsicher`
+  const note = R.sunlessDays >= 2 && v >= 1 ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen – Auflösung des Hochnebels unsicher`
              : isToday && R.sunObsName && +R.now.slice(11,13) >= 10 ? '<br>bisher gemessen, Rest Vorhersage' : '';
   return `${exp} von ${Math.round(max)} h möglichen${note}`;
 }
@@ -1207,9 +1220,11 @@ function render(place, R){
     <div class="temp">${r0(c.temp)}°</div>
     ${R.curObs ? `<div class="measured">${R.curObs.t.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1}).replace("-","−")}° gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}${R.curObs.dist >= 1 ? `<br>(${fmt1(R.curObs.dist)} km ${R.curObs.fromYou ? 'von dir' : 'vom Ortszentrum'}, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`})` : `, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`}`}</div>` : ''}
     <div class="cond">${hc.txt}</div>
+    ${feelLine(c)}
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
-      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}${R.sunlessDays >= 2 && hlDay.sunH >= 1 ? ' (unsicher)' : ''}</span>` : ''}</div>
+      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}</span>` : ''}</div>
+      ${R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1) ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
     </div>
     ${vsYesterday(R, hlDay, afterWin)}
     <div class="sub">Konsens aus ${R.avail.length} Modellen</div>
@@ -1235,14 +1250,13 @@ function render(place, R){
 
   <div class="tsec">Jetzt</div>
   <div class="grid">
-    <div class="card"><h3>Gefühlt</h3><div class="tile"><div class="v">${r0(feelsOf(c))}°</div><div class="s">${feelTxt(c)}</div></div></div>
     <div class="card"><h3>Wind</h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
   </div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
-    <div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? 'trocken erwartet' : `ganzer Tag<br>8–20 Uhr: ${fmt1(pToday)} mm${(hlDay.pprob||0) >= 0.15 ? `<br>(8–20 Uhr zu ${Math.round(hlDay.pprob*10)*10} % wahrscheinlich)` : ''}`}</div></div></div>
+    ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: ${fmt1(pToday)} mm${(hlDay.pprob||0) < 0.5 ? ', vielleicht' : ''}</div></div></div>`}
     <div class="card"><h3>Sonne</h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
 
@@ -1792,12 +1806,10 @@ function feelsOf(c){
     return Math.max(T, (HI - 32)*5/9); }
   return T;
 }
-function feelTxt(c){
-  const f = feelsOf(c); if(f == null) return '';
-  const d = f - c.temp;
-  if(d <= -2) return 'Wind lässt es kälter wirken.';
-  if(d >= 2) return 'Schwüle lässt es wärmer wirken.';
-  return 'Ähnlich wie die tatsächliche Temperatur.';
+// „Gefühlt −6° · Wind lässt es kälter wirken“ – nur wenn die gefühlte Temperatur mindestens 2° abweicht
+function feelLine(c){
+  const f = feelsOf(c); if(f == null || c.temp == null || Math.abs(f - c.temp) < 2) return '';
+  return `<div class="feel">Gefühlte Temperatur ${r0(f)}° (${f < c.temp ? 'Wind' : 'Schwüle'})</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svgCal = () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
