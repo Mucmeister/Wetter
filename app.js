@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1209,7 +1209,7 @@ function render(place, R){
     <div class="cond">${hc.txt}</div>
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
-      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}${R.sunlessDays >= 2 && hlDay.sunH >= 1 && hlDay !== today ? ' (unsicher)' : ''}</span>` : ''}</div>
+      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}${R.sunlessDays >= 2 && hlDay.sunH >= 1 ? ' (unsicher)' : ''}</span>` : ''}</div>
     </div>
     ${vsYesterday(R, hlDay, afterWin)}
     <div class="sub">Konsens aus ${R.avail.length} Modellen</div>
@@ -1235,7 +1235,7 @@ function render(place, R){
 
   <div class="tsec">Jetzt</div>
   <div class="grid">
-    <div class="card"><h3>Gefühlt</h3><div class="tile"><div class="v">${r0(c.feels)}°</div><div class="s">${feelTxt(c)}</div></div></div>
+    <div class="card"><h3>Gefühlt</h3><div class="tile"><div class="v">${r0(feelsOf(c))}°</div><div class="s">${feelTxt(c)}</div></div></div>
     <div class="card"><h3>Wind</h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
@@ -1781,11 +1781,22 @@ function makeSummary(R){
   if(g >= 60) s += `. Sturmböen bis ${r0(g)} km/h`;
   return s + '.';
 }
+// Gefühlte Temperatur: Windchill (bis 10 °C, ab 5 km/h) bzw. Hitzeindex (ab 26 °C, schwül), sonst wie gemessen.
+// Open-Meteos „apparent temperature“ liegt im Winter auch bei Windstille 3–4° zu tief (Formelkonstante) – daher nicht genutzt.
+function feelsOf(c){
+  const T = c.temp, v = c.wind, rh = c.rh;
+  if(T == null) return null;
+  if(T <= 10 && v != null && v > 4.8){ const p = Math.pow(v, 0.16); return Math.min(T, 13.12 + 0.6215*T - 11.37*p + 0.3965*T*p); }
+  if(T >= 26 && rh != null && rh >= 40){ const F = T*9/5 + 32;
+    const HI = -42.379 + 2.04901523*F + 10.14333127*rh - .22475541*F*rh - .00683783*F*F - .05481717*rh*rh + .00122874*F*F*rh + .00085282*F*rh*rh - .00000199*F*F*rh*rh;
+    return Math.max(T, (HI - 32)*5/9); }
+  return T;
+}
 function feelTxt(c){
-  if(c.feels==null||c.temp==null) return '';
-  const d = c.feels - c.temp;
-  if(d <= -3) return 'Wind lässt es kälter wirken.';
-  if(d >= 3) return 'Luftfeuchte lässt es wärmer wirken.';
+  const f = feelsOf(c); if(f == null) return '';
+  const d = f - c.temp;
+  if(d <= -2) return 'Wind lässt es kälter wirken.';
+  if(d >= 2) return 'Schwüle lässt es wärmer wirken.';
   return 'Ähnlich wie die tatsächliche Temperatur.';
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
