@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.11';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.12';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1201,7 +1201,7 @@ function render(place, R){
     const l = (d.tmin-gMin)/span*100, w = (d.tmax-d.tmin)/span*100;
     const grad = `linear-gradient(90deg, ${tempColor(d.tmin)}, ${tempColor(d.tmax)})`;
     const dot = i===0 && !afterWin && c.temp!=null ? `<b style="left:calc(${clamp((c.temp-gMin)/span*100,0,100)}% - 4.5px)"></b>` : '';
-    const pp = rainCell(d) + (d.gmax >= 50 ? `<span class="amt gst">Böen ${r0(d.gmax)}</span>` : '');
+    const pp = rainCell(d) + (d.gmax >= 50 ? `<span class="amt gst">Böen<br>${r0(d.gmax)} km/h</span>` : '');
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
@@ -1276,8 +1276,9 @@ function render(place, R){
       <button class="chip on" data-l="radar">Radar</button>
       <button class="chip" data-l="warn">DWD-Warnungen</button>
       <button class="chip" data-l="sat">Satellit</button>
+      <button class="chip" data-l="flash">Blitze</button>
       <span class="plegend"><i style="background:linear-gradient(90deg,#62d6ff,#1466c8)"></i>Regen <i style="background:linear-gradient(90deg,#ffb0de,#cc2f93)"></i>Schnee <i style="background:linear-gradient(90deg,#d3c2ff,#6340c9)"></i>Schneeregen</span>
-      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
+      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Blitze: DWD (Satellit, letzte 30 Min.) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
     </div>
   </div>
 
@@ -1921,11 +1922,18 @@ function initMap(place){
   // Ebenen-Schalter: nur ein-/ausblenden (sofort), nichts neu laden
   document.querySelectorAll('.mapbar .chip').forEach(btn => {
     const k = btn.dataset.l;
-    const isOn = k === 'radar' ? mapLayers.on !== false : k === 'sat' ? !!(mapLayers.sat && mapLayers.sat.options.opacity > 0) : !!(mapLayers.warn && mapLayers.warn.options.opacity > 0);
+    const isOn = k === 'radar' ? mapLayers.on !== false : k === 'flash' ? !!(mapLayers.flash && mapLayers.flash.options.opacity > 0) : k === 'sat' ? !!(mapLayers.sat && mapLayers.sat.options.opacity > 0) : !!(mapLayers.warn && mapLayers.warn.options.opacity > 0);
     btn.classList.toggle('on', isOn);
     btn.onclick = () => {
       const on = !btn.classList.contains('on'); btn.classList.toggle('on', on);
       if(k === 'radar'){ mapLayers.on = on; if(mapLayers.ownOk) mapLayers.own.setOpacity(on ? .85 : 0); else mapLayers.radar.setOpacity(on ? .75 : 0); }
+      if(k === 'flash'){
+        // Blitze vom Satelliten (MTG Lightning Imager, DWD): Flächen mit Blitzen der letzten 30 Minuten
+        if(!mapLayers.flash){ const e = Math.floor((Date.now() - 2*60e3)/60e3)*60e3, iso = t => new Date(t).toISOString().slice(0,19) + '.000Z';
+          mapLayers.flash = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', {layers:'dwd:Accumulated_Flash_Area', format:'image/png', transparent:true, version:'1.3.0',
+            time: iso(e - 30*60e3) + '/' + iso(e), opacity: 1, zIndex: 6, className: 'flashl', keepBuffer: 2}).addTo(map); }
+        else mapLayers.flash.setOpacity(on ? 1 : 0);
+      }
       if(k === 'sat'){
         // EUMETSAT Meteosat-Echtfarbbild (tagsüber Farbe, nachts Infrarot), alle 10 Minuten, ~20 Min. Verzug
         if(!mapLayers.sat){ const st = Math.floor((Date.now() - 25*60e3)/600e3)*600e3;
