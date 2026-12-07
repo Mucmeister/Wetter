@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.23';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.24';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1273,7 +1273,7 @@ function render(place, R){
     <div class="card tap" data-p="pSun"><h3>Sonne<i class="chev">›</i></h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
 
-  <div class="card xpanel" id="pSun"><h3>Sonne und Wolken · nächste 36 Stunden</h3><div class="dcap">Grau: Bewölkung – je kräftiger, desto bewölkter · Gelb: Sonne${R.fogHold ? ', gestrichelt nur falls sich der Hochnebel auflöst' : ''}</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, clouds: true, temp: false, rain: false})}</div>
+  <div class="card xpanel" id="pSun"><h3>Sonne · nächste 36 Stunden</h3><div class="dcap">Gelb: Sonnenschein – je kräftiger, desto mehr Sonne in dieser Stunde${R.fogHold ? ', gestrichelt nur falls sich der Hochnebel auflöst' : ''}</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', clouds: true, temp: false, rain: false})}</div>
 
   <div class="card mapcard">
     <h3>${svgRadar()} Niederschlagsradar</h3>
@@ -1469,7 +1469,7 @@ function dayDetail(d, i){
     <div class="r">${x.psum==null?'–':fmt1(x.psum)}</div>
     ${inflCell(x.share, maxShare)}</div>`).join('');
   return `
-    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm · darunter Wind und Böen in km/h, Bewölkung (kräftiges Grau = bedeckt), Sonne</div>
+    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm · darunter Wind und Böen in km/h, gelb: Sonne</div>
     ${hrs}
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
@@ -1518,7 +1518,7 @@ function windRow(hours, cw){
   return `<div class="hwind">${hours.map(h => { const w = h.wind, g = h.gust;
     return `<div class="wc" style="width:${cw}px">${h.wdir != null && w >= 2 ? windArrow(h.wdir) : '<i class="calm">·</i>'}<b>${r0(w)}</b><span class="${g >= 60 ? 'g3' : g >= 45 ? 'g2' : ''}">${r0(g)}</span></div>`; }).join('')}</div>`;
 }
-// Bewölkung je Stunde als graues Band und darunter die Sonne
+// Sonne je Stunde (Bewölkung zeigen die Symbole; ein eigenes Wolkenband widersprach oft der Sonnenzeile)
 function cloudRows(hours, cw){
   // durchgehendes Band wie bei meteoblue: je kräftiger das Grau, desto bewölkter
   const col = `<div class="hcl cband"><span class="rl"><em>Bewölkung</em></span>${hours.map(h => { const v = h.cloud == null ? 0 : h.cloud/100;
@@ -1526,7 +1526,7 @@ function cloudRows(hours, cw){
   // Sonne, die nur bei Auflösung des Hochnebels käme: gestrichelt statt gefüllt
   const sun = `<div class="hcl sunr"><span class="rl"><em>Sonne</em></span>${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
     return `<i style="width:${cw}px"><b class="${maybe ? 'mb' : ''}" style="opacity:${(v < 0.05 ? 0 : maybe ? 0.9 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
-  return `<div class="hclouds">${col}${sun}</div>`;
+  return `<div class="hclouds">${sun}</div>`;
 }
 
 // 10-Tage-Liste: Ansicht „Temperatur“ (t) oder „Niederschlag“ (p), wird gemerkt
