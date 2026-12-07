@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1695,7 +1695,17 @@ function alertsBlock(R, AQ){
     const wetCold = cold.some(h => (h.prcp||0) >= 0.1 && h.pr >= 0.3);
     const tmin = Math.min(...nx.map(h => h.temp)), first = cold[0].t.slice(11,13);
     if(wetBefore || wetCold) out.push(['ice', first === R.hourly[i0].t.slice(11,13) ? 'Jetzt Glätte möglich' : `Glätte möglich ${atHour(first)}`, wetCold ? 'Niederschlag bei Frost' : 'nasse Straßen gefrieren']);
-    else if(tmin <= -0.5) out.push(['frost', `Frost bis ${r0(tmin)}°`, atHour(first)]);
+    else if(tmin <= -0.5){
+      // Frost schon jetzt: nur melden, wenn er neu ist (letzte 24 h nicht durchgehend frostig), dann mit Ende statt Beginn
+      const nowCold = cold[0] === nx[0];
+      const past = H.slice(Math.max(0, i0 - 24), i0).filter(h => h.temp != null);
+      const ongoing = nowCold && past.length >= 6 && past.filter(h => h.temp <= 0.5).length >= past.length * 0.5;
+      if(!nowCold) out.push(['frost', `Frost bis ${r0(tmin)}°`, atHour(first)]);
+      else if(!ongoing){
+        const end = nx.find(h => h.temp > 0.5);
+        out.push(['frost', `Frost bis ${r0(tmin)}°`, end ? `bis etwa ${end.t.slice(11,13)} Uhr` : 'hält an']);
+      }
+    }
   }
   if(AQ && AQ.hourly){
     const A = AQ.hourly, t = A.time, today = R.days[0] && R.days[0].d;
