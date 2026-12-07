@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-06.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-06.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -245,7 +245,7 @@ async function loadAll2(lat, lon, force){
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
     statsP = computeAllStats(lat, lon, fc.value.utc_offset_seconds)
-      .then(N => { N.t = Date.now(); N.v = BUILD; store.set(skey, N); return N; })
+      .then(N => { N.t = N.obsErr ? Date.now() - (STATS_MIN - 10)*60e3 : Date.now(); N.v = BUILD; store.set(skey, N); return N; })   // ohne Messwerte wegen Fehler: nach 10 Min. neu
       .catch(() => null);
     if(S && S.v !== BUILD) S = null;
   }
@@ -277,7 +277,8 @@ async function loadObs(lat, lon, elev){
   if(inCH(lat, lon)){ const o = await loadOwnObs(lat, lon, elev); if(o) return o; }
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
-  const j = await getJSON(`https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`, 30000);
+  const bsUrl = `https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`;
+  const j = await getJSON(bsUrl, 30000).catch(() => getJSON(bsUrl, 45000));   // einmal neu versuchen (Mobilfunk, Bright Sky kurz überlastet)
   const src = (j.sources||[]).filter(s => s.observation_type !== 'forecast');
   // Station: höchstens 25 km entfernt und höchstens 150 m Höhenunterschied
   // nächste Station, für die auch wirklich Messreihen geliefert werden (manche Stationen haben nur aktuelle Werte, z. B. Köln-Stammheim)
@@ -528,7 +529,8 @@ async function computeAllStats(lat, lon, offSec){
   const sd = e && e.length > 3 ? Math.sqrt(mean(e.map(v => (v - mean(e))**2))) : 0;
   const hilly = sd > 100;
   let station = null;
-  try{ station = await loadObs(lat, lon, elev); }catch(err){ station = null; }
+  let obsErr = false;   // Abruf gescheitert (z. B. Bright Sky langsam) ≠ „keine Station in der Nähe“ → dann bald neu versuchen
+  try{ station = await loadObs(lat, lon, elev); }catch(err){ station = null; obsErr = true; }
   const D = prepPrev(prev, station, offH);
   // Regen-Kalibrierung: Wie viel Regen kam tatsächlich, verglichen mit dem Modell-Mittel (1 Tag Vorlauf, 8–20 Uhr)?
   const rday = {};
@@ -679,7 +681,7 @@ async function computeAllStats(lat, lon, offSec){
   const windK = station ? {w: windF('wind_speed_10m_previous_day1', D.obsW), g: windF('wind_gusts_10m_previous_day1', D.obsG)} : null;
   const XT = {};
   if(station) for(const b of BUCKETS.filter(b => b.k !== 'd6')) XT[b.k] = extStats(D, `temperature_2m_previous_day${b.off}`, D.n);
-  return {W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, XT, windK,
+  return {obsErr, W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, XT, windK,
           station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev} : null};
 }
 
