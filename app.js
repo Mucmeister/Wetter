@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -83,10 +83,11 @@ const $ = s => document.querySelector(s);
 const median = a => { const s=a.filter(v=>v!=null&&!isNaN(v)).sort((x,y)=>x-y); if(!s.length) return null; const m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
 const mean = a => { const s=a.filter(v=>v!=null&&!isNaN(v)); return s.length? s.reduce((x,y)=>x+y,0)/s.length : null; };
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
-const r0 = v => v==null? '–' : Math.round(v);
+// ganze Zahl für die Anzeige: echtes Minuszeichen, kein „-0“
+const r0 = v => { if(v == null) return '–'; const n = Math.round(v) || 0; return n < 0 ? '−' + (-n) : String(n); };
 const fmt2 = v => v==null? '–' : (Math.round(v*100)/100).toLocaleString('de-DE',{minimumFractionDigits:2});
 const atHour = hh => +String(hh).slice(0,2) === 0 && String(hh).length <= 2 ? 'ab Mitternacht' : `ab etwa ${hh} Uhr`;
-const fmt1 = v => v==null? '–' : (Math.round(v*10)/10).toLocaleString('de-DE');
+const fmt1 = v => { if(v == null) return '–'; const n = Math.round(v*10)/10 || 0; return n.toLocaleString('de-DE').replace('-', '−'); };
 const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 const dayName = (iso, i) => i===0 ? 'Heute' : WD[new Date(iso+'T12:00:00Z').getUTCDay()];
 const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
@@ -1108,9 +1109,18 @@ function presTxt(R){
   const a = R.hourly[R.nowIdx], b = R.hourly[R.nowIdx + 3];
   if(!a || !b || a.pres == null || b.pres == null) return '';
   const d = b.pres - a.pres, dd = (d > 0 ? '+' : '−') + Math.abs(Math.round(d)) + ' hPa in 3 h';
-  if(Math.abs(d) < 1) return 'gleichbleibend<br>keine Wetteränderung absehbar';
-  return d > 0 ? `steigt (${dd})<br>${d >= 3 ? 'Wetter beruhigt sich deutlich' : 'Wetter wird ruhiger'}`
-               : `fällt (${dd})<br>${d <= -3 ? 'Wetter wird deutlich unbeständiger' : 'Wetter wird wechselhafter'}`;
+  const p = b.pres, high = p >= 1025, low = p <= 1000;
+  // Faustregel Drucktendenz: unter 1,5 hPa in 3 h kaum Änderung, ab 3,5 hPa rasche Änderung
+  if(Math.abs(d) < 1.5) return `gleichbleibend<br>${high ? 'Hochdruck, ruhiges Wetter' : low ? 'Tiefdruck, eher unbeständig' : 'keine große Wetteränderung'}`;
+  if(d > 0) return `steigt (${dd})<br>${d >= 3.5 ? 'Wetter beruhigt sich deutlich' : 'Wetter beruhigt sich'}`;
+  return `fällt (${dd})<br>${d <= -3.5 ? 'rasche Wetteränderung, oft mit Wind' : high ? 'Hochdruck lässt nach' : 'Wetter wird wechselhafter'}`;
+}
+// Fußzeile: „Vorhersage für 11:00 Uhr · abgerufen 11:22“ (Datum nur, wenn nicht heute)
+function standTxt(R){
+  const g = String(R.meta.generated_at_local || R.now.replace('T',' ')), d = g.slice(0,10), hm = g.slice(11,16);
+  const today = new Date().toLocaleDateString('sv-SE');
+  const day = d && d !== today ? `${+d.slice(8,10)}.${+d.slice(5,7)}., ` : '';
+  return `Stand der Vorhersage: ${day}${hm} Uhr · abgerufen ${new Date(state.fetched||Date.now()).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`;
 }
 const sunHrs = h => h < 0.5 ? 'kaum Sonne' : `${Math.round(h)} h Sonne`;
 const DROPSYM = '<svg class="drop" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 1C5 1 1 6.2 1 9a4 4 0 0 0 8 0C9 6.2 5 1 5 1z" fill="currentColor"/></svg>';
@@ -1177,7 +1187,7 @@ function render(place, R){
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>`
-                : d.nightP!=null && d.nightP>=1 && d.pprob < 0.3 && d.psum < 0.5 ? `<div class="nightrain">Niederschlag nachts</div>` : '';
+                : d.nightP!=null && d.nightP>=1 && d.pprob < 0.3 && d.psum < 0.5 ? `<div class="nightrain">${((d.fullDay && d.fullDay.pEarly)||0) >= ((d.fullDay && d.fullDay.pLate)||0) ? 'Niederschlag bis 8 Uhr' : 'Niederschlag ab 20 Uhr'}</div>` : '';
     return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div>${icon(d.cond.k, d.cond.n)}<div class="pp${d.pprob < 0.5 ? " maybe" : ""}">${pp}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
@@ -1195,7 +1205,7 @@ function render(place, R){
     <div class="place-row"><div class="place">${esc(place.name)}</div><button class="star ${isFav(place)?'on':''}" id="star" aria-label="Favorit">${isFav(place)?'★':'☆'}</button></div>
     ${favDots(place)}
     <div class="temp">${r0(c.temp)}°</div>
-    ${R.curObs ? `<div class="measured">${R.curObs.t.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1})}° gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}${R.curObs.dist >= 1 ? `<br>(${fmt1(R.curObs.dist)} km ${R.curObs.fromYou ? 'von dir' : 'vom Ortszentrum'}, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`})` : `, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`}`}</div>` : ''}
+    ${R.curObs ? `<div class="measured">${R.curObs.t.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1}).replace("-","−")}° gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}${R.curObs.dist >= 1 ? `<br>(${fmt1(R.curObs.dist)} km ${R.curObs.fromYou ? 'von dir' : 'vom Ortszentrum'}, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`})` : `, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`}`}</div>` : ''}
     <div class="cond">${hc.txt}</div>
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
@@ -1219,7 +1229,7 @@ function render(place, R){
 
   <div class="card">
     <h3>${svgCal()} 10-Tage-Vorhersage · 8–20 Uhr</h3>
-    <div class="legend">${DROPSYM} Niederschlag 8–20 Uhr · blasse Balkenenden: Unsicherheit</div>
+    <div class="legend">${DROPSYM} Niederschlag 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>
     <div class="days">${histRow(R, gMin, gMax)}${days}</div>
   </div>
 
@@ -1273,7 +1283,7 @@ function render(place, R){
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
-  Stand: ${R.meta.generated_at_local || R.now.replace('T',' ')} · Modelllauf-Abruf ${new Date(state.fetched||Date.now()).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</div>`;
+  ${standTxt(R)}</div>`;
 
   document.querySelectorAll('.days .row[data-i]').forEach(r => r.onclick = () => toggleDetail(+r.dataset.i));
   const hr = document.querySelector('.days .row.past'); if(hr) hr.onclick = () => toggleHist();
@@ -1347,13 +1357,13 @@ function histChart(d){
 // Rangregel im Rückblick: zuerst Hoch+Tief (gerundet), bei Gleichstand Niederschlag (0,1 mm), dann exakte Temperatur-Abweichung
 function histCmp(o){
   const err = m => Math.abs(m.tmax - o.tmax) + Math.abs(m.tmin - o.tmin);
-  const re = m => Math.abs(r0(m.tmax) - r0(o.tmax)) + Math.abs(r0(m.tmin) - r0(o.tmin));
+  const re = m => Math.abs(Math.round(m.tmax) - Math.round(o.tmax)) + Math.abs(Math.round(m.tmin) - Math.round(o.tmin));
   const rr = m => m.rain == null || o.rain == null ? Infinity : Math.abs(Math.round(m.rain*10) - Math.round(o.rain*10));
   return (a, b) => re(a) - re(b) || rr(a) - rr(b) || err(a) - err(b);
 }
 function histDetail(H, k){
   const d = H.days[k], o = d.o, f = d.f, st = state.res.ST.station;
-  const mm = v => v == null ? '–' : v < 0.05 ? 'trocken' : fmt1(v) + ' mm';
+  const mm = v => v == null ? '–' : v < 0.05 ? 'trocken' : fmt1(v) + '\u00a0mm';
   const dv = (a, b) => { const x = Math.round(a) - Math.round(b); return x === 0 ? 'getroffen' : `${Math.abs(x)}° zu ${x > 0 ? 'warm' : 'kalt'}`; };
   const wetO = o.rain != null && o.rain >= 0.5, wetF = f.rain != null && f.rain >= 0.5;
   const rainV = o.rain == null || f.rain == null ? '' : wetO === wetF ? (wetO ? 'Niederschlag richtig vorhergesagt' : 'kein nennenswerter Niederschlag, wie vorhergesagt')
@@ -1383,13 +1393,16 @@ function histDetail(H, k){
 // Tagesdetail: Inhalt wird beim ersten Öffnen erzeugt
 function toggleDetail(i, forceOpen){
   const el = document.getElementById('det' + i); if(!el || !state.res || !state.res.days[i]) return;
-  if(!el.innerHTML) el.innerHTML = dayDetail(state.res.days[i], i);
+  const fresh = !el.innerHTML;
+  if(fresh) el.innerHTML = dayDetail(state.res.days[i], i);
   el.classList.toggle('open', forceOpen === true ? true : !el.classList.contains('open'));
+  // Tagesverlauf beim ersten Öffnen auf 7 Uhr stellen (die Nacht liegt links)
+  if(fresh){ const hc = el.querySelector('.hchart'); if(hc) hc.scrollLeft = 7*46; }
 }
 function dayDetail(d, i){
   const F = d.fullDay;
   const hrs = hourChart(F.hours, {cw: 46, iconSize: 26});
-  const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+' mm');
+  const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+'\u00a0mm');
   const lo = Math.min(...d.byModel.map(x=>x.tmin), d.tmin), hi = Math.max(...d.byModel.map(x=>x.tmax), d.tmax), sp = Math.max(1, hi-lo);
   const bar = (a,b) => `<div class="bar"><i style="left:${(a-lo)/sp*100}%;width:${Math.max((b-a)/sp*100,4)}%;background:linear-gradient(90deg,${tempColor(a)},${tempColor(b)})"></i></div>`;
   const maxShare = Math.max(...d.byModel.map(x=>x.share));
@@ -1399,7 +1412,7 @@ function dayDetail(d, i){
     <div class="r">${x.psum==null?'–':fmt1(x.psum)}</div>
     ${inflCell(x.share, maxShare)}</div>`).join('');
   return `
-    <div class="dsec">Ganzer Tag (0–24 Uhr) · Fläche um die Kurve: Unsicherheit · Balken: Niederschlag in mm</div>
+    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm</div>
     ${hrs}
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
@@ -1428,18 +1441,18 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30} = {}){
   const band = hours.every(h => h.tq) ? 'M' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(hi[j]).toFixed(1)}`).join(' L') + ' L' + hours.map((h,j) => `${x(j).toFixed(1)} ${y(lo[j]).toFixed(1)}`).reverse().join(' L') + 'Z' : '';
   const out = hours.map(h => { const hh = +h.t.slice(11,13); return hh < WIN_START || hh > WIN_END; });
   const lbl = pts.map((p,j) => p ? `<text x="${p[0]}" y="${(p[1] - 7).toFixed(1)}" class="${out[j] ? 'o' : ''}">${r0(hours[j].temp)}°</text><circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.4"/>` : '').join('');
-  // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 4 mm/h), Farbe nach Art; Wahrscheinlichkeit nur, wenn nicht sicher
+  // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 4 mm/h), Farbe nach Art, Zahl = mm; unsichere Stunden blasser
   const bars = hours.map((h,j) => { const v = h.prcp || 0; if(v < 0.05 || (h.pr != null && h.pr < 0.2)) return '';
     const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
-    const bh = Math.max(2, Math.sqrt(Math.min(v, 4)/4)*(HR - 9)), op = h.pr != null ? 0.45 + 0.55*h.pr : 1;
-    const pr = h.pr != null && h.pr < 0.75 ? `<text x="${x(j)}" y="${HR - 1}" class="pr">${Math.round(h.pr*10)*10}%</text>` : `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
+    const bh = Math.max(2, Math.sqrt(Math.min(v, 4)/4)*(HR - 9)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
+    const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
     return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
     return `<div class="hc ${out[j] ? 'out' : ''}" style="width:${cw}px"><div class="t">${j === 0 && first ? first : String(hh).padStart(2,'0')}</div>${j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
   return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
     <svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
       <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>
-    ${bars ? `<svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px">${bars}</svg>` : ''}</div></div>`;
+    ${bars ? `<svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}</div></div>`;
 }
 
 // „3° wärmer als gestern“: heute gegen gestern gemessen (Rückblick), nach 20 Uhr morgen gegen heute
@@ -1896,6 +1909,14 @@ async function loadAQ(p){
   state.aq = {key, t: Date.now(), d}; return true;
 }
 let loading = false, loadSeq = 0;
+// Fehlermeldungen verständlich auf Deutsch
+function errText(e){
+  const m = String((e && e.message) || e || '');
+  if(/limit exceeded|too many requests|429/i.test(m)) return 'Der Wetterdienst (Open-Meteo) hat gerade zu viele Abfragen erhalten. Bitte in einigen Minuten erneut versuchen.';
+  if(/failed to fetch|networkerror|load failed|network/i.test(m) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'Keine Verbindung zum Wetterdienst. Bitte Internetverbindung prüfen.';
+  if(/timeout|abort/i.test(m)) return 'Der Wetterdienst antwortet gerade nicht. Bitte gleich erneut versuchen.';
+  return 'Daten konnten nicht geladen werden (' + m.slice(0, 120) + ').';
+}
 async function load(force){
   const my = ++loadSeq; loading = true;
   const p = state.place;
@@ -1932,7 +1953,7 @@ async function load(force){
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
     ]);
   }catch(e){
-    if(my === loadSeq) $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">Daten konnten nicht geladen werden: ${esc(e.message||e)}<br>Zum erneuten Versuch nach unten ziehen.</div>`;
+    if(my === loadSeq) $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">${esc(errText(e))}<br>Zum erneuten Versuch nach unten ziehen.</div>`;
   }finally{ if(my === loadSeq){ loading = false; ptrDone(); } }
 }
 const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
