@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.19';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.20';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1340,7 +1340,7 @@ function histRow(R, gMin, gMax){
   const r = o.rain, sun = d.d === yest ? R.ySun : null;
   const k = r != null && r >= 0.5 ? (o.tmax < 1 ? 'snow' : 'rain') : sun == null ? 'cloud' : sun >= 7 ? 'sun' : sun >= 4 ? 'mostlysun' : sun >= 1.5 ? 'partly' : 'cloud';
   const rain = r != null && r >= 0.1 ? `<span class="pl">${DROPSYM}${fmt1(r)} mm</span>` : '';
-  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen</div></div><div class="ic">${icon(k, 1)}${rain}</div>
+  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen<i class="chev">›</i></div></div><div class="ic">${icon(k, 1)}${rain}</div>
     <div class="mn">${r0(o.tmin)}°</div><div class="bar"><i style="left:${l}%;width:${w}%;background:linear-gradient(90deg,${tempColor(o.tmin)},${tempColor(o.tmax)})"></i></div><div class="mx">${r0(o.tmax)}°</div></div>
     <div class="detail" id="detH"></div>`;
 }
@@ -1349,6 +1349,7 @@ function toggleHist(forceOpen){
   if(histK == null || histK >= H.days.length) histK = H.days.length - 1;
   el.innerHTML = histDetail(H, histK);
   el.classList.toggle('open', forceOpen === true ? true : !el.classList.contains('open'));
+  const pr = document.querySelector('.days .row.past'); if(pr) pr.classList.toggle('open', el.classList.contains('open'));
   toggleHistBind(el, H);
 }
 function toggleHistBind(el, H){ el.querySelectorAll('[data-k]').forEach(b => b.onclick = ev => { ev.stopPropagation(); histK = +b.dataset.k; el.innerHTML = histDetail(H, histK); toggleHistBind(el, H); }); }
