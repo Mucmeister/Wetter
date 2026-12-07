@@ -1,6 +1,6 @@
 'use strict';
 /* Regenradar – eigenständige Seite. Radar: DWD (Bright Sky), Niederschlagsart: DWD HymecNG, Satellit: EUMETSAT. */
-const BUILD = '2026-11-20.r2';
+const BUILD = '2026-12-07.r1';
 const $ = s => document.querySelector(s);
 const STEP = 15*60e3, SPAN = 8;                     // 15-Minuten-Schritte, 2 Std. zurück und 2 Std. voraus
 const store = {
