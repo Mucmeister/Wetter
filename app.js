@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.14';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-07.15';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1253,7 +1253,7 @@ function render(place, R){
     <h3>${svgCal()} 10 Tage<span class="dsw"><button data-m="t" class="${dmode() === 't' ? 'on' : ''}">Temperatur</button><button data-m="p" class="${dmode() === 'p' ? 'on' : ''}">Niederschlag</button></span></h3>
     ${dmode() === 'p' ? `<div class="legend">${DROPSYM} Niederschlag 0–24 Uhr, Menge pro Tag<span class="lg2">Helles Feld 8–20 Uhr · <b class="lc r">Regen</b> <b class="lc sl">Schneeregen</b> <b class="lc sn">Schnee</b> · blass = unsicher</span></div>`
       : `<div class="legend">Tageswerte 8–20 Uhr · ${DROPSYM} Niederschlag 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>`}
-    <div class="days">${histRow(R, gMin, gMax)}${days}</div>
+    <div class="days">${dmode() === 'p' ? '' : histRow(R, gMin, gMax)}${days}</div>
   </div>
 
   <div class="tsec">Jetzt</div>
