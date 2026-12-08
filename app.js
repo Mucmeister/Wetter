@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-08.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-08.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -2185,6 +2185,19 @@ $('#q').oninput = () => {
     }catch(e){ if(mySeq === qSeq) $('#results').innerHTML = '<div>Suche nicht erreichbar – bitte erneut versuchen</div>'; }
   }, 280);
 };
+// Teilen: Link auf diesen Ort + kurze Zusammenfassung; ohne Teilen-Menü in die Zwischenablage
+function toast(msg){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); }
+$('#btnShare').onclick = async () => {
+  const p = state.place || {}, R = state.res;
+  const url = `${location.origin}${location.pathname}?ort=${encodeURIComponent(p.name || '')}&lat=${(+p.lat).toFixed(2)}&lon=${(+p.lon).toFixed(2)}`;
+  let text = `Wetter für ${p.name || 'diesen Ort'}`;
+  try { if(R){ const c = nowCond(R), d0 = R.days[0], d1 = R.days[1];
+    text += `: jetzt ${r0(R.curObs ? R.curObs.t : R.cur.temp)}°, ${c.txt}. Heute ${r0(d0.tmin)}° bis ${r0(d0.tmax)}°, morgen ${r0(d1.tmin)}° bis ${r0(d1.tmax)}°, ${d1.cond.txt.toLowerCase()}.`; } } catch(e){}
+  try {
+    if(navigator.share){ await navigator.share({title: `Wetter ${p.name || ''}`.trim(), text, url}); return; }
+    await navigator.clipboard.writeText(text + '\n' + url); toast('Link kopiert');
+  } catch(e){ if(e && e.name !== 'AbortError') toast('Teilen nicht möglich'); }
+};
 $('#btnLoc').onclick = () => {
   if(!navigator.geolocation){ return; }
   $('#btnLoc').style.opacity = .5;
@@ -2262,5 +2275,8 @@ function makeDemo(){
 
 /* ================= Start ================= */
 state.place = store.get('wx:place') || DEFAULT_PLACE;
+// geteilter Link (?ort=…&lat=…&lon=…): diesen Ort anzeigen, ohne den eigenen gespeicherten Ort zu überschreiben
+{ const q = new URLSearchParams(location.search), la = parseFloat(q.get('lat')), lo = parseFloat(q.get('lon'));
+  if(isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) state.place = {name: (q.get('ort') || 'Geteilter Ort').slice(0, 60), lat: la, lon: lo}; }
 checkUpdate();
 load();
