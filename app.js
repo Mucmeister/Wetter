@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-07.26';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-08.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -123,7 +123,7 @@ function splitByModel(block, modelIds){
 }
 
 /* ================= Daten laden ================= */
-const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day';
+const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 const PAST_DAYS = 46;           // so weit zurück werden alte Vorhersagen geholt
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
@@ -828,7 +828,7 @@ function build(data){
     let tq = null; const ej = ensTimeIdx[t];
     if(ej != null){ const v = []; for(const M of Object.values(members)) for(const a of M.T){ if(a[ej] != null) v.push(a[ej]); }
       if(v.length >= 20){ v.sort((x,y) => x-y); const q = p => v[Math.round(p*(v.length-1))]; tq = [q(.1) - q(.5), q(.9) - q(.5)]; } }
-    return {t, i, temp, base: temp, prcp, cloud, cl: blend('cloud_cover_low', i, 't'), cm: blend('cloud_cover_mid', i, 't'), ch: blend('cloud_cover_high', i, 't'), pr, isDay, tq, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
+    return {t, i, temp, base: temp, prcp, cloud, snowf: blend('snowfall', i, 'p'), fl: blend('freezing_level_height', i, 't'), el: fc.elevation, cl: blend('cloud_cover_low', i, 't'), cm: blend('cloud_cover_mid', i, 't'), ch: blend('cloud_cover_high', i, 't'), pr, isDay, tq, thunder: wsum? th/wsum : 0, fog: wsum? fog/wsum:0,
       feels: blend('apparent_temperature', i, 't'), wind: blend('wind_speed_10m', i, 't'),
       gust: blend('wind_gusts_10m', i, 't'), rh: blend('relative_humidity_2m', i, 't'), sun: blend('sunshine_duration', i, 't'), pres: blend('pressure_msl', i, 'p'), wdir: blendDir(i)};
   });
@@ -1046,7 +1046,9 @@ function build(data){
     }
     const stratus = win.filter(h => h.stratus).length >= win.length*0.6;
     const gmax = Math.max(0, ...win.map(h => h.gust || 0));
-    const cond = condition({cloud, psum, pprob, thunder, fog, temp: (tmax+tmin)/2, isDay:1, stratus});
+    // Schneeanteil im Tagesfenster (mengengewichtet)
+    let sw = 0, sp = 0; win.forEach(h => { const f = snowFrac(h); if(f != null){ sw += f*(h.prcp||0); sp += (h.prcp||0); } });
+    const cond = condition({cloud, psum, pprob, thunder, fog, temp: (tmax+tmin)/2, isDay:1, stratus, sf: sp >= 0.2 ? sw/sp : null});
     return {d, di, tmax, tmin, psum, pprob, cloud, thunder, gmax, nightP, fullDay, byModel, sd, cond, minT, bucket:b, range, sunH, sunM, sunDay};
   }).filter(Boolean);
 
@@ -1106,15 +1108,27 @@ function nowcast(radar, offSec){
 const umlaut = n => String(n||'').replace(/Ae/g,'Ä').replace(/Oe/g,'Ö').replace(/Ue/g,'Ü').replace(/ae/g,'ä').replace(/oe/g,'ö').replace(/(^|[^qQ])ue/g, (m, c) => c + 'ü');   // ohne Lookbehind: ältere iPhones (iOS < 16.4) kennen den nicht
 
 /* ================= Wetterzustand + Icons ================= */
-function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, stratus}){
-  const snow = temp!=null && temp < 1;
+// Anteil Schnee am Niederschlag einer Stunde (0–1): aus dem Schneefall der Modelle (Wasser = Schnee-cm / 0,7), die Phase
+// selbst berechnen (Feuchtkugel, Schichtung); ersatzweise aus Nullgradgrenze gegenüber Ortshöhe. Unsere korrigierte
+// Temperatur setzt Grenzen: ab 3 °C kein Schnee, unter −1 °C kein Regen. null = unbekannt (dann gilt die Temperatur).
+function snowFrac(h){
+  if(!h || (h.prcp || 0) < 0.05) return null;
+  let f = null;
+  if(h.snowf != null) f = Math.min(1, (h.snowf/0.7) / Math.max(h.prcp, 0.05));
+  else if(h.fl != null && h.el != null){ const d = h.fl - h.el; f = d < 150 ? 1 : d < 450 ? 0.5 : 0; }
+  if(f == null) return null;
+  if(h.temp != null){ if(h.temp >= 3) f = Math.min(f, 0.1); else if(h.temp <= -1) f = Math.max(f, 0.9); }
+  return f;
+}
+function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, stratus, sf}){
+  const snow = sf != null ? sf >= 0.7 : temp!=null && temp < 1;
   const pr = Math.round(pprob*10)/10;               // so wie die Prozentzahl angezeigt wird
   const wet = hourly ? (psum >= 0.1 && pr >= 0.4) : (pr >= 0.6 && psum >= 1);
   const showers = !wet && (hourly ? (psum >= 0.1 && pr >= 0.3) : (pr >= 0.4 && psum >= 0.2));
   // Anzahl Regenstriche im Symbol nach Menge: leicht / mäßig / kräftig (Tag 8–20 Uhr bzw. pro Stunde)
   const n = hourly ? (psum < 0.5 ? 1 : psum < 2.5 ? 2 : 3) : (psum < 2 ? 1 : psum < 8 ? 2 : 3);
   if(thunder >= 0.3 && (pprob>=0.35)) return {k:'thunder', txt:'Gewitter'};
-  if(wet && !snow && temp!=null && temp < 2) return {k:'sleet', txt:'Schneeregen'};   // um 1–2 °C: wie bei der Niederschlagsart (Schnee oder Regen offen)
+  if(wet && !snow && (sf != null ? sf >= 0.3 : temp!=null && temp < 2)) return {k:'sleet', txt:'Schneeregen'};   // um 1–2 °C: wie bei der Niederschlagsart (Schnee oder Regen offen)
   if(wet) return snow ? {k:'snow', txt: psum>(hourly?1.5:8)? 'Starker Schneefall':'Schnee'}
                       : {k:'rain', n, txt: psum>(hourly?2.5:10)? 'Starker Regen' : psum<(hourly?0.5:2) ? 'Leichter Regen' : 'Regen'};
   if(showers) return snow ? {k: isDay ? 'snowshower' : 'snowshowernight', txt:'Schneeschauer möglich'} : {k: isDay ? 'showers' : 'showersnight', n: Math.min(n, 2), txt:'Schauer möglich'};
@@ -1126,7 +1140,7 @@ function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, strat
   if(cloud < 80) return {k: isDay?'partly':'partlynight', txt:'Teils bewölkt'};
   return {k:'cloud', txt:'Bewölkt'};
 }
-function hourCond(h){ return condition({cloud:h.cloud, psum:h.prcp||0, pprob:h.pr||0, thunder:h.thunder, fog:h.fog, temp:h.temp, isDay:h.isDay, hourly:true, stratus:h.stratus}); }
+function hourCond(h){ return condition({cloud:h.cloud, psum:h.prcp||0, pprob:h.pr||0, thunder:h.thunder, fog:h.fog, temp:h.temp, isDay:h.isDay, hourly:true, stratus:h.stratus, sf:snowFrac(h)}); }
 
 const SUNSYM = '<svg class="sunsym" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1"/></g></svg>';
 const inflCell = (v, max) => `<div class="infl"><span>${Math.round(v*100)} %</span><i style="width:${Math.max(2, Math.round(v/max*22))}px"></i></div>`;
@@ -1782,7 +1796,11 @@ function ptypeAt(R, i, now){
     return PTYPE[state.hgType.type];
   const t = now && R.curObs ? R.curObs.t : R.hourly[i] && R.hourly[i].temp;
   if(t == null) return PT_ANY;
-  return t <= 0.5 ? PTYPE[2] : t < 2 ? PT_ANY : PTYPE[0];            // um 1 °C ist Schnee oder Regen offen
+  if(t <= 0.5) return PTYPE[2];
+  if(t >= 3) return PTYPE[0];
+  const f = snowFrac(R.hourly[i]);                                      // um 0,5–3 °C entscheidet der Schneeanteil der Modelle
+  if(f != null) return f >= 0.7 ? PTYPE[2] : f >= 0.3 ? PTYPE[1] : PTYPE[0];
+  return t < 2 ? PT_ANY : PTYPE[0];
 }
 function nowCond(R){
   const c = R.cur, hc = hourCond(c);
