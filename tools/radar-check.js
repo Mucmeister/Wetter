@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const ctx = await b.newContext({viewport:{width:390,height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true, timezoneId:'Europe/Berlin', locale:'de-DE'});
   const pg = await ctx.newPage(); const errs = [];
   pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => { if(m.type()==='error') errs.push(m.text()); });
-  await pg.goto('https://mucmeister.github.io/Wetter/radar/?' + Date.now());
+  await pg.goto('https://aussichten.app/radar/?' + Date.now());
   await pg.waitForTimeout(15000);
   const st = () => pg.evaluate(() => ({clock: clock.textContent, kind: kind.textContent, here: here.textContent, msg: msg.textContent,
     n: times.length, ok: [...info.values()].filter(s=>s.ok).length, failed: [...info.values()].filter(s=>s.failed).length,

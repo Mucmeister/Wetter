@@ -13,7 +13,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
     pg.on('pageerror', e => errs.push(String(e).slice(0,200)));
     await pg.addInitScript(([n,a,o]) => localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), [name, lat, lon]);
     try{
-      await pg.goto('https://mucmeister.github.io/Wetter/?' + Date.now());
+      await pg.goto('https://aussichten.app/?' + Date.now());
       for(let k=0;k<60;k++){ await pg.waitForTimeout(2000); if(await pg.evaluate(() => !!(window.state && state.res && state.res.ST && state.res.ST.track && document.querySelector('.days')))) break; }
       await pg.waitForTimeout(4000);
       for(const r of await pg.$$('.days .row')){ try{ await r.click({timeout:2000}); await pg.waitForTimeout(120); }catch(e){} }
