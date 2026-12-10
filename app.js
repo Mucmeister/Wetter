@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1623,7 +1623,7 @@ function rainChart(R){
   const ch = NC.change();
   if(fr.length < 6 || !(NC.rateNow >= 0.1 || (ch && ch.wet))) return '';
   // Skala in mm pro Stunde, passt sich an die stärkste Stunde an (0,5 … 50 mm/h)
-  const W = 300, H = 70, L0 = 34, top = 8, bw = (W - L0)/fr.length;
+  const W = 300, H = 70, L0 = 0, R0 = 40, top = 8, bw = (W - L0 - R0)/fr.length;
   const mx = Math.max(...fr.map(f => f.mm*12)), top_ = [0.5, 1, 2, 5, 10, 20, 50].find(v => v >= mx) || 50;
   const y = v => H - Math.min(1, v/top_)*(H - top);
   // Farbe nach Niederschlagsart: jetzt gemessen, später nach vorhergesagter Temperatur
@@ -1635,12 +1635,13 @@ function rainChart(R){
     return `<rect x="${(L0 + i*bw + 0.8).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${(bw-1.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${PCOL[P.noun] || '#7fb8e6'}"/>`; }).join('');
   const kinds = [...used].filter(k => k !== 'Regen' || used.size > 1);
   const nf = v => v.toLocaleString('de-DE');
-  const grid = [top_, top_/2].map(v => `<line x1="${L0}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(243,238,228,.14)" stroke-dasharray="2 3"/><text x="${L0-4}" y="${y(v)+3}" text-anchor="end">${nf(v)}</text>`).join('')
-    + `<line x1="${L0}" x2="${W}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/><text x="${L0-4}" y="${H}" text-anchor="end">0</text>`;
+  // Hilfslinien mit Beschriftung inkl. Einheit rechts über der Linie (Diagramm beginnt ganz links)
+  const grid = [top_, top_/2].map(v => `<line x1="0" x2="${W-R0+2}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(243,238,228,.16)" stroke-dasharray="2 3"/><text x="${W}" y="${y(v)+3.5}" text-anchor="end" class="gl">${nf(v)} mm/h</text>`).join('')
+    + `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/><text x="${W}" y="${H+1}" text-anchor="end" class="gl">0</text>`;
   const word = mx < 2.5 ? 'leicht' : mx < 10 ? 'mäßig' : 'kräftig';           // Einteilung wie beim DWD
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-  return `<div class="rain2h"><div class="rlab">Niederschlag laut Radar in mm/h · bis ${nf(Math.round(mx*10)/10)} mm/h (${word})${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
-    <div class="ax" style="padding-left:${(L0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
+  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">Niederschlag bis ${nf(Math.round(mx*10)/10)} mm pro Stunde (${word})${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
+    <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
 }
 
 // Warnungen: in Deutschland amtlich (DWD), sonst eigene Hinweise aus den Modellen
