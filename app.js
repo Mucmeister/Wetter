@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1623,7 +1623,7 @@ function rainChart(R){
   const ch = NC.change();
   if(fr.length < 6 || !(NC.rateNow >= 0.1 || (ch && ch.wet))) return '';
   // Skala in mm pro Stunde, passt sich an die stärkste Stunde an (0,5 … 50 mm/h)
-  const W = 300, H = 70, L0 = 0, R0 = 16, top = 8, bw = (W - L0 - R0)/fr.length;
+  const W = 300, H = 70, L0 = 0, R0 = 34, top = 8, bw = (W - L0 - R0)/fr.length;
   const mx = Math.max(...fr.map(f => f.mm*12)), top_ = [0.5, 1, 2, 5, 10, 20, 50].find(v => v >= mx) || 50;
   const y = v => H - Math.min(1, v/top_)*(H - top);
   // Farbe nach Niederschlagsart: jetzt gemessen, später nach vorhergesagter Temperatur
@@ -1636,7 +1636,7 @@ function rainChart(R){
   const kinds = [...used].filter(k => k !== 'Regen' || used.size > 1);
   const nf = v => v.toLocaleString('de-DE');
   // Hilfslinien mit Beschriftung inkl. Einheit rechts über der Linie (Diagramm beginnt ganz links)
-  const grid = [top_, top_/2].map(v => `<line x1="0" x2="${W-R0+2}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(243,238,228,.16)" stroke-dasharray="2 3"/><text x="${W}" y="${y(v)+3.5}" text-anchor="end" class="gl">${nf(v)}</text>`).join('')
+  const grid = [top_, top_/2].map(v => `<line x1="0" x2="${W-R0+2}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(243,238,228,.16)" stroke-dasharray="2 3"/><text x="${W}" y="${y(v)+3.5}" text-anchor="end" class="gl">${nf(v)} mm</text>`).join('')
     + `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
   const word = mx < 2.5 ? 'leicht' : mx < 10 ? 'mäßig' : 'kräftig';           // Einteilung wie beim DWD
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
