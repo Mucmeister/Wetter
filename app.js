@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.11';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.12';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1255,7 +1255,7 @@ function render(place, R){
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : '';
-    if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d)}</div>
+    if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d, i)}</div>
       <div class="detail" id="det${i}"></div>`;
     return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div><div class="ic${d.pprob < 0.5 ? " maybe" : ""}">${icon(d.cond.k, d.cond.n)}${pp}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
@@ -1576,16 +1576,25 @@ function cloudRows(hours, cw){
 // 10-Tage-Liste: Ansicht „Temperatur“ (t) oder „Niederschlag“ (p), wird gemerkt
 const dmode = () => store.get('wx:dmode') === 'p' ? 'p' : 't';
 // Niederschlags-Zeitleiste 0–24 Uhr: 24 Stundenbalken (Höhe = Menge, Farbe = Art, Blässe = Unsicherheit), Tagesfeld 8–20 Uhr hell
-function precipLine(d){
+function precipLine(d, di){
   const F = d.fullDay, H = F && F.hours && F.hours.length >= 20 ? F.hours : null;
   if(!H) return '<div class="ptl"></div><div class="ptot"></div>';
   const W = 240, HT = 26, cw = W/24;
   let bars = '', total = 0, wet = 0, pmax = 0;
-  H.forEach((h, j) => { const v = h.prcp || 0; total += v; if(v >= 0.1) wet++; if(v >= 0.05 && h.pr != null) pmax = Math.max(pmax, h.pr);
-    if(v < 0.03) return;
-    const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
-    const bh = Math.max(2.5, Math.sqrt(Math.min(v, 3)/3)*(HT - 3)), op = h.pr != null ? 0.25 + 0.75*h.pr : 1;
-    bars += `<rect x="${(j*cw + 1).toFixed(1)}" y="${(HT - bh).toFixed(1)}" width="${(cw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${col}" fill-opacity="${op.toFixed(2)}"/>`; });
+  // „nass“ zählt nur, wenn die Mehrheit der Wetterdienste in dieser Stunde Niederschlag rechnet – nicht schon,
+  // weil der Mittelwert über viele Dienste den Regen gleichmäßig über den Tag verschmiert
+  H.forEach(h => { const v = h.prcp || 0; total += v; if(v >= 0.1 && (h.pr == null || h.pr >= 0.5)) wet++; if(v >= 0.05 && h.pr != null) pmax = Math.max(pmax, h.pr); });
+  // ab dem dritten Tag 3-Stunden-Blöcke: so weit voraus rechnen die Dienste nur in 3–6-Stunden-Schritten,
+  // gleich hohe Stundenbalken würden eine Genauigkeit vortäuschen, die es nicht gibt
+  const step = di >= 2 ? 3 : 1;
+  for(let j = 0; j < H.length; j += step){
+    const G = H.slice(j, j + step), v = G.reduce((s, h) => s + (h.prcp || 0), 0)/G.length;
+    if(v < 0.03) continue;
+    const prs = G.filter(h => h.pr != null).map(h => h.pr), pr = prs.length ? prs.reduce((s, x) => s + x, 0)/prs.length : null;
+    const k = hourCond(G[Math.floor(G.length/2)]).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
+    const bh = Math.max(2.5, Math.sqrt(Math.min(v, 3)/3)*(HT - 3)), op = pr != null ? 0.25 + 0.75*pr : 1;
+    bars += `<rect x="${(j*cw + 1).toFixed(1)}" y="${(HT - bh).toFixed(1)}" width="${(G.length*cw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${col}" fill-opacity="${op.toFixed(2)}"/>`;
+  }
   const day = `<rect x="${8*cw}" y="0" width="${12*cw}" height="${HT}" class="dayf"/>`;
   const ticks = [6, 12, 18].map(hh => `<line x1="${hh*cw}" x2="${hh*cw}" y1="${HT - 3}" y2="${HT}" class="tk"/>`).join('');
   if(total < 0.2) bars = '';
