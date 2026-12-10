@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#11171c">
 <meta name="format-detection" content="telephone=no">
 <title>Aussichten – Wettervorhersage</title>
-<meta name="description" content="Das Wetter aus vielen Modellen – gewichtet nach Treffsicherheit, mit Messwerten nachgeschärft, Unsicherheit offen gezeigt.">
+<meta name="description" content="Vergleicht viele Wetterdienste, prüft sie an echten Messwerten und zeigt dir die zuverlässigste Vorhersage. Mit Regenradar und Warnungen.">
 <link rel="canonical" href="https://aussichten.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aussichten">
@@ -115,7 +115,7 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .dsec{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;color:var(--fg3);margin:14px 0 4px}
 .dline{font-size:14px;color:var(--fg);line-height:1.45}
 .dline span{color:var(--fg2)}
-.kv{display:grid;grid-template-columns:96px 1fr;gap:3px 8px;font-size:14px;line-height:1.4;margin-top:4px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:3px 8px;font-size:14px;line-height:1.4;margin-top:12px}
 .kv > div:nth-child(odd){color:var(--fg3)}
 .kv span{color:var(--fg2)}
 .detail .hours{padding:6px 0 4px;margin:0 -6px}
@@ -289,7 +289,7 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:#c0b6a5;--card:rgba(255,255,
 .days .nightrain{white-space:normal;font-size:11.5px;line-height:1.15;max-width:74px}
 
 svg.drop,.hr svg.drop,.days svg.drop,.legend svg.drop{width:7px;height:10px;margin:0 2px 0 0;vertical-align:-1px;display:inline-block}
-.legend{font-size:12px;padding:8px 16px 4px}.infl i{background:#d9b26f}
+.legend{font-size:12px;padding:8px 16px 4px}.legend.lt{color:var(--fg2);font-weight:600}.infl i{background:#d9b26f}
 .iconbtn{background:rgba(243,238,228,.08)}
 html{background:#11171c}
 .basemap{filter:invert(1) hue-rotate(185deg) brightness(.95) contrast(.92) saturate(.4)}
@@ -349,6 +349,7 @@ html{background:#11171c}
 
 /* Zusatzzeilen im Stundendiagramm: Wind, Wolkenschichten, Sonne */
 .hwl{display:flex;height:12px;margin-top:8px}
+.hwl.hrl{margin-top:4px;margin-bottom:2px}
 .hwind{display:flex;margin-top:6px}
 .hwind .wc{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;font-size:13px}
 .hwind .wc .warr{width:16px;height:16px;margin:0 0 2px;color:var(--fg2)}
@@ -420,7 +421,7 @@ html{background:#11171c}
     </div>
     <button class="iconbtn" id="btnSearch" aria-label="Ort suchen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
   </div>
-  <div id="app"><div class="loading"><div class="spin"></div>Lade Modelle …</div></div>
+  <div id="app"><div class="loading"><div class="spin"></div>Lade Vorhersagen …</div></div>
 </div>
 
 <div class="sheet" id="sheet">
