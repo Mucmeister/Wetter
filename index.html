@@ -348,7 +348,8 @@ html{background:#11171c}
 .trow .tb i{background:rgba(243,238,228,.38)} .trow.us .tb i{background:#7ed6a0}
 
 /* Zusatzzeilen im Stundendiagramm: Wind, Wolkenschichten, Sonne */
-.hwind{display:flex;margin-top:6px}
+.hwl{display:flex;height:12px;margin-top:8px}
+.hwind{display:flex;margin-top:3px}
 .hwind .wc{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;font-size:13px}
 .hwind .wc .warr{width:16px;height:16px;margin:0 0 2px;color:var(--fg2)}
 .hwind .wc .calm{font-style:normal;height:18px;color:var(--fg3)}
@@ -373,8 +374,8 @@ html{background:#11171c}
 .hcl.sunr{height:9px;margin-top:5px}
 .hcl.sunr i b{background:#ffd23f;border-radius:5px}
 .hcl.sunr i b.mb{background:transparent;border:1.5px dashed #ffd23f;box-sizing:border-box}
-.hcl .rl,.hcl5 .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
-.hcl .rl em,.hcl5 .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
+.hcl .rl,.hcl5 .rl,.hwl .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
+.hcl .rl em,.hcl5 .rl em,.hwl .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
 .card.tap{cursor:pointer}
 .card.tap h3 .chev{font-style:normal;margin-left:auto;font-size:16px;line-height:1;color:var(--fg3);transition:transform .2s}
 .card.tap.on h3 .chev{transform:rotate(90deg)}

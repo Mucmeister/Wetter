@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1311,7 +1311,7 @@ function render(place, R){
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
   </div>
-  <div class="card xpanel" id="pWind"><h3>Wind · nächste 36 Stunden</h3><div class="dcap">Pfeil: wohin der Wind weht · oben Wind, darunter Böen in km/h</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
+  <div class="card xpanel" id="pWind"><h3>Wind · nächste 36 Stunden</h3><div class="dcap">Pfeil: wohin der Wind weht</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
     ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: ${fmt1(pToday)} mm${(hlDay.pprob||0) < 0.5 ? ', vielleicht' : ''}</div></div></div>`}
@@ -1514,7 +1514,7 @@ function dayDetail(d, i){
     <div class="r">${x.psum==null?'–':fmt1(x.psum)}</div>
     ${inflCell(x.share, maxShare)}</div>`).join('');
   return `
-    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm · darunter Wind und Böen in km/h, gelb: Sonne</div>
+    <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung · Balken: Niederschlag in mm</div>
     ${hrs}
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
@@ -1560,7 +1560,7 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, c
 
 // Windzeile: Pfeil (wohin der Wind weht), Mittelwind, darunter Böen – kräftige Böen hervorgehoben
 function windRow(hours, cw){
-  return `<div class="hwind">${hours.map(h => { const w = h.wind, g = h.gust;
+  return `<div class="hwl"><span class="rl"><em>Wind km/h · darunter Böen</em></span></div><div class="hwind">${hours.map(h => { const w = h.wind, g = h.gust;
     return `<div class="wc" style="width:${cw}px">${h.wdir != null && w >= 2 ? windArrow(h.wdir) : '<i class="calm">·</i>'}<b>${r0(w)}</b><span class="${g >= 60 ? 'g3' : g >= 45 ? 'g2' : ''}">${r0(g)}</span></div>`; }).join('')}</div>`;
 }
 // Sonne je Stunde (Bewölkung zeigen die Symbole; ein eigenes Wolkenband widersprach oft der Sonnenzeile)
