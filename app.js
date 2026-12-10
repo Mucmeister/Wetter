@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.7';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.8';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1519,7 +1519,7 @@ function dayDetail(d, i){
     <div class="kv">
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
       <div>Niederschlag</div><div>${(() => { const rest = (F.pEarly||0) + (F.pLate||0);
-        return d.psum < 0.05 && rest < 0.05 ? 'trocken' : `${mm(d.psum)} <span>(8–20 Uhr)</span>${rest >= 0.05 ? ` <span>· sonst ${mm(rest)}</span>` : ''}`; })()}</div>
+        return d.psum < 0.05 && rest < 0.05 ? 'trocken' : rest < 0.05 ? mm(d.psum) : `${mm(d.psum + rest)} <span>(8–20 Uhr: ${mm(d.psum)})</span>`; })()}</div>
       ${d.sunH!=null ? `<div>Sonne</div><div>${d.sunH<0.5 ? 'kaum' : 'etwa ' + Math.round(d.sunH) + ' h'}${d.sunM.length>=2 && Math.round(Math.max(...d.sunM)) > Math.round(Math.min(...d.sunM)) ? ` <span>· Modelle ${Math.round(Math.min(...d.sunM))}–${Math.round(Math.max(...d.sunM))} h</span>` : ''}</div>` : ''}
     </div>
     ${certainty(d)}
