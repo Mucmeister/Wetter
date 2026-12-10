@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.8';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.9';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1922,7 +1922,7 @@ function makeSummary(R){
   else s = ptypeAt(R, R.nowIdx + 3).noun === 'Schnee' ? 'Vereinzelt Schneeschauer möglich' : 'Vereinzelt Schauer möglich';
   const tm = R.days[1];
   if(tm){ const t = tm.cond.txt, noun = /^(Regen|Schnee|Gewitter|Nebel|Schauer|Schneeschauer|Schneeregen|Graupel|Hagel)/.test(t);
-    s += `. Morgen tagsüber ${tm.tmin < -0.5 ? `${r0(tm.tmin)}° bis ${r0(tm.tmax)}°` : `${r0(tm.tmin)}–${r0(tm.tmax)}°`}, ${noun ? t : t.charAt(0).toLowerCase() + t.slice(1)}`; }
+    s += `. Morgen tagsüber ${r0(tm.tmin)}°\u00a0bis\u00a0${r0(tm.tmax)}°, ${noun ? t : t.charAt(0).toLowerCase() + t.slice(1)}`; }
   const g = R.hourly.slice(R.nowIdx, R.nowIdx+24).reduce((m,h)=>Math.max(m,h.gust||0),0);
   if(g >= 60) s += `. Sturmböen bis ${r0(g)} km/h`;
   return s + '.';
