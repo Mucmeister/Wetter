@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.7';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1941,7 +1941,7 @@ function feelsOf(c){
 // „Gefühlt −6° · Wind lässt es kälter wirken“ – nur wenn die gefühlte Temperatur mindestens 2° abweicht
 function feelLine(c){
   const f = feelsOf(c); if(f == null || c.temp == null || Math.abs(f - c.temp) < 2) return '';
-  return `<div class="feel">Gefühlte Temperatur ${r0(f)}° (${f < c.temp ? 'Wind' : 'Schwüle'})</div>`;
+  return `<div class="feel">Gefühlte Temperatur ${r0(f)}°</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svgCal = () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
