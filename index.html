@@ -155,7 +155,7 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .agree{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;margin-top:8px}
 .agree.good{background:rgba(120,220,140,.25)} .agree.mid{background:rgba(255,210,90,.25)} .agree.bad{background:rgba(255,120,100,.28)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
-.grid > .card:last-child:nth-child(odd){grid-column:1 / -1}
+.grid > .card:last-child:nth-child(odd),.grid > .xpanel + .card:last-child,.grid > .gfull{grid-column:1 / -1}
 .feel{font-size:15px;color:var(--fg2);margin-top:2px}
 .fogn{font-size:13px;font-weight:500;color:#e7c27e;margin-top:3px}
 .grid .card{margin:0}
@@ -349,7 +349,7 @@ html{background:#11171c}
 
 /* Zusatzzeilen im Stundendiagramm: Wind, Wolkenschichten, Sonne */
 .hwl{display:flex;height:12px;margin-top:8px}
-.hwind{display:flex;margin-top:3px}
+.hwind{display:flex;margin-top:6px}
 .hwind .wc{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;font-size:13px}
 .hwind .wc .warr{width:16px;height:16px;margin:0 0 2px;color:var(--fg2)}
 .hwind .wc .calm{font-style:normal;height:18px;color:var(--fg3)}
