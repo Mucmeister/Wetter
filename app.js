@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.10';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-10.11';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1315,10 +1315,9 @@ function render(place, R){
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
     ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: ${fmt1(pToday)} mm${(hlDay.pprob||0) < 0.5 ? ', vielleicht' : ''}</div></div></div>`}
-    <div class="card tap" data-p="pSun"><h3>Sonne<i class="chev">›</i></h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
+    <div class="card"><h3>Sonne</h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
 
-  <div class="card xpanel" id="pSun"><h3>Sonne · nächste 36 Stunden</h3><div class="dcap">Gelb: Sonnenschein – je kräftiger, desto mehr Sonne in dieser Stunde${R.fogHold ? ', gestrichelt nur falls sich der Hochnebel auflöst' : ''}</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', clouds: true, temp: false, rain: false})}</div>
 
   <div class="card mapcard">
     <h3>${svgRadar()} Niederschlagsradar</h3>
