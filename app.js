@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-10.13';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-11.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -89,7 +89,7 @@ const fmt2 = v => v==null? '–' : (Math.round(v*100)/100).toLocaleString('de-DE
 const atHour = hh => +String(hh).slice(0,2) === 0 && String(hh).length <= 2 ? 'ab Mitternacht' : `ab etwa ${String(hh).replace(/^0(\d)/, '$1')} Uhr`;
 const fmt1 = v => { if(v == null) return '–'; const n = Math.round(v*10)/10 || 0; return n.toLocaleString('de-DE').replace('-', '−'); };
 const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
-const dayName = (iso, i) => i===0 ? 'Heute' : WD[new Date(iso+'T12:00:00Z').getUTCDay()];
+const dayName = (iso, i) => i===0 && (!state.res || !state.res.now || iso === state.res.now.slice(0,10)) ? 'Heute' : WD[new Date(iso+'T12:00:00Z').getUTCDay()];
 const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
                 set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
@@ -234,7 +234,7 @@ async function loadAll2(lat, lon, force){
   if(!force && !statsDue && c && Date.now()-c.t < CACHE_MIN*60e3){ state.dataTime = c.t; return {...c.d, stats:S}; }
   if(DEMO){ state.dataTime = Date.now(); return makeDemo(); }
   const u = urls(lat, lon);
-  const [fc, ens] = await Promise.allSettled([getJSON(u.fc), getJSON(u.ens)]);
+  const [fc, ens] = await Promise.allSettled([getJSON(u.fc, 30000), getJSON(u.ens, 30000)]);
   if(fc.status!=='fulfilled'){
     // Offline oder Server-Fehler: letzten Stand zeigen, falls vorhanden
     if(c){ state.dataTime = c.t; state.stale = true; return {...c.d, stats:S}; }
@@ -971,7 +971,10 @@ function build(data){
   }
 
   // Tage (Fenster 8–20 Uhr)
-  const dates = [...new Set(time.map(t=>t.slice(0,10)))].slice(0, DAYS);
+  // Tage ab heute (Ortszeit). Wichtig bei altem, zwischengespeichertem Stand ohne Verbindung:
+  // sonst stünde der erste gespeicherte Tag als „Heute“ da und alle Wochentage wären verschoben
+  const allDates = [...new Set(time.map(t=>t.slice(0,10)))], dSkip = Math.max(0, allDates.findIndex(d => d >= now.slice(0,10)));
+  const dates = allDates.slice(dSkip, dSkip + DAYS);
   const days = dates.map((d, di) => {
     const idx = h => time.indexOf(`${d}T${String(h).padStart(2,'0')}:00`);
     const iS = idx(WIN_START), iE = idx(WIN_END);
@@ -1065,8 +1068,8 @@ function build(data){
   const cur = hourly[nowIdx];
   // Sonnenauf-/untergang
   let sun = null;
-  for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise, set:D.sunset}; break; } }
-  if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise, set: fc.daily.sunset};
+  for(const m of MODELS){ const D = dailyPer[m.id]; if(D && D.sunrise && D.sunrise[0]){ sun = {rise:D.sunrise.slice(dSkip), set:D.sunset.slice(dSkip)}; break; } }
+  if(!sun && fc.daily && fc.daily.sunrise) sun = {rise: fc.daily.sunrise.slice(dSkip), set: fc.daily.sunset.slice(dSkip)};
 
   return {hourly, days, cur, nowIdx, W, ST, avail, per, members, sun, now, meta:fc, NC, curObs, sunlessDays, fogHold, ySun, sunObsName, gauge, alerts: data.alerts, mos: data.mos, mosSame};
 }
@@ -2133,7 +2136,7 @@ async function load(force){
     state.fetched = Date.now();
     const show = d => {
       state.warn = '';
-      if(state.stale) state.warn = 'Keine Verbindung – du siehst den Stand von ' + hhmm(state.dataTime) + '. Zum Aktualisieren nach unten ziehen.';
+      if(state.stale) state.warn = 'Die Vorhersage ließ sich gerade nicht laden – du siehst den Stand von ' + whenTxt(state.dataTime) + ' Uhr. Zum Aktualisieren nach unten ziehen.';
       else if(d.errs && d.errs.length) state.warn = 'Die Ensemble-Läufe sind gerade nicht erreichbar. Die Vorhersage läuft, nur Niederschlagswahrscheinlichkeit und Spannen sind ungenauer.';
       const R = build(d); state.res = R; render(p, R);
     };
@@ -2161,10 +2164,14 @@ async function load(force){
   }finally{ if(my === loadSeq){ loading = false; ptrDone(); } }
 }
 const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+// Zeitpunkt eines Datenstands: heute nur Uhrzeit, sonst mit Tag („gestern 14:05“, „Dienstag 14:05“)
+const whenTxt = t => { const d = new Date(t), n = new Date(), y = new Date(n.getTime() - 864e5);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  return same(d, n) ? hhmm(t) : same(d, y) ? 'gestern ' + hhmm(t) : d.toLocaleDateString('de-DE', {weekday:'long'}) + ' ' + hhmm(t); };
 function updatedTxt(){
   if(!state.dataTime) return '';
   const min = Math.round((Date.now()-state.dataTime)/60e3);
-  return (state.stale ? 'Offline · ' : '') + 'Aktualisiert ' + (min < 1 ? 'gerade eben' : min < 60 ? `vor ${min} Min.` : 'um ' + hhmm(state.dataTime));
+  return (state.stale ? 'Offline · ' : '') + 'Aktualisiert ' + (min < 1 ? 'gerade eben' : min < 60 ? `vor ${min} Min.` : (new Date(state.dataTime).toDateString() === new Date().toDateString() ? 'um ' : '') + whenTxt(state.dataTime) + ' Uhr');
 }
 
 /* ================= Ziehen zum Aktualisieren ================= */
@@ -2258,6 +2265,7 @@ document.addEventListener('visibilitychange', () => {
   else { const u = document.querySelector('.updated'); if(u) u.textContent = updatedTxt(); }
 });
 window.addEventListener('online', () => { if(state.stale) load(true); });
+window.addEventListener('pageshow', e => { if(e.persisted && state.fetched && Date.now()-state.dataTime > CACHE_MIN*60e3 && !loading) load(); });
 setInterval(() => {
   if(document.hidden || !state.fetched) return;
   if(Date.now() - state.dataTime > CACHE_MIN*60e3 && !loading) load();
