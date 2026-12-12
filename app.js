@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-12.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-12.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -474,6 +474,23 @@ function stackW(D, key, i0, i1, ms, biasOf){
 const mixW = (st, cur) => { const t = cur.reduce((a,c)=>a+c,0) || 1; return st.map((v,j) => STACK_A*v + (1-STACK_A)*cur[j]/t); };
 const wT = (w, h) => w.tw ? w.tw[isDayH(h) ? 1 : 0] : w.t;       // Temperaturgewicht zur Tageszeit
 // Gewichte für die Vorhersage vom Vortag, nur mit Wissen bis s0 (für Trefferbilanz und Rückblick)
+// Ortskorrektur abschwächen (a = 0…1). Nach einem Wetterumschwung kann die aus 30 Tagen gelernte Korrektur
+// in die falsche Richtung ziehen; die Stärke wird deshalb je Ort danach gewählt, wie gut sie in den letzten 14 Tagen half.
+// Rückrechnung 21 Orte, 18.10.–13.12.: Fehler 1 Tag 0,978 → 0,965°, 3 Tage 1,165 → 1,156°; 14-Tage-Bilanzen mit
+// App > 15 % schlechter als der Durchschnitt 3,6 % → 1,4 %, schlimmster Fall 67 % → 24 % schlechter.
+const ALPHAS = [0, 0.25, 0.5, 0.75, 1];
+function damp(Wb, a){
+  if(a >= 1 || !Wb) return Wb;
+  for(const id in Wb){ const w = Wb[id]; if(!w) continue;
+    if(w.bias) w.bias = w.bias.map(v => v*a);
+    if(w.bias2) w.bias2 = w.bias2.map(r => r.map(v => v*a)); }
+  return Wb;
+}
+const bestAlpha = (recs, key) => { if(recs.length < 7) return 1;
+  let best = 1, be = Infinity;
+  for(let k=0;k<ALPHAS.length;k++){ const e = recs.reduce((t,r) => t + r[key][k][0], 0), c = recs.reduce((t,r) => t + r[key][k][1], 0);
+    if(c && e/c < be - 1e-9){ be = e/c; best = ALPHAS[k]; } }
+  return best; };
 function weightsAt(D, s0, hilly, stack = true){
   const i0 = Math.max(0, s0 - WINDOW_DAYS*24), S = statsWindow(D, i0, s0, true, ['d1']);
   const W = weightsFrom(S, hilly); if(stack) stackInto(W, D, S, i0, s0, ['d1']); return W.d1;
@@ -574,12 +591,12 @@ async function computeAllStats(lat, lon, offSec, tz){
   const cityBias = station ? median(MODELS.map(m => all[m.id]?.d1 ? mean(all[m.id].d1.bias) : null)) : null;
   const nightBias = station ? median(MODELS.map(m => all[m.id]?.d1 ? Math.min(...all[m.id].d1.bias.slice(0,2)) : null)) : null;
   // Trefferbilanz: jeder der letzten Tage nur mit Wissen von davor (ehrlicher Rückblick)
-  let track = null, useStack = true;
+  let track = null, useStack = true, alpha = 1;
   if(station){
     const dayStarts = [];
     for(let i=1;i<D.n;i++) if(D.lh[i] === 0 && D.past[i] && i+23 < D.n && D.past[i+23]) dayStarts.push(i);
     const use = dayStarts.slice(-TRACK_DAYS), acc = {ours:[0,0], avg:[0,0], old:[0,0]}, per = {};
-    let days = 0; const rain = {days:0, ours:0, avg:0, per:{}};
+    let days = 0; const rain = {days:0, ours:0, avg:0, per:{}}, recs = [];
     const yieldUI = () => new Promise(r => setTimeout(r, 0));   // Rechnung stückeln, damit Scrollen/Tippen flüssig bleibt
     await yieldUI();
     for(const s0 of use){
@@ -587,17 +604,20 @@ async function computeAllStats(lat, lon, offSec, tz){
       if(dayStarts.indexOf(s0) % 3 === 0) await yieldUI();
       const Ww = weightsAt(D, s0, hilly);
       let used = 0;
+      const rec = {s0, st: ALPHAS.map(() => [0,0]), old: ALPHAS.map(() => [0,0]), avg: [0,0]};
       for(let i=s0;i<s0+24;i++){
         const o = D.obsT[i]; if(o==null) continue;
-        let sw=0, sv=0, sw0=0, sv0=0, raw=[];
+        let sw=0, sv=0, sb=0, sw0=0, sv0=0, sb0=0, raw=[];
         for(const m of MODELS){ const f = D.per[m.id]?.temperature_2m_previous_day1?.[i]; if(f==null) continue;
           raw.push(f); (per[m.id] ||= [0,0]); per[m.id][0] += Math.abs(f-o); per[m.id][1]++;
-          const w = Ww[m.id], fc = f - biasOf(w, D.lh[i], D.calm[i]), ww = wT(w, D.lh[i]);
-          sw += ww; sv += ww*fc; sw0 += w.t; sv0 += w.t*fc; }          // neue Mischung und bisherige Gewichte im Vergleich
+          const w = Ww[m.id], b = biasOf(w, D.lh[i], D.calm[i]), ww = wT(w, D.lh[i]);
+          sw += ww; sv += ww*f; sb += ww*b; sw0 += w.t; sv0 += w.t*f; sb0 += w.t*b; }   // neue Mischung und bisherige Gewichte im Vergleich
         if(!sw || raw.length < 3) continue;
-        acc.ours[0] += Math.abs(sv/sw - o); acc.ours[1]++; acc.old[0] += Math.abs(sv0/sw0 - o); acc.old[1]++; acc.avg[0] += Math.abs(mean(raw) - o); acc.avg[1]++; used++;
+        acc.ours[0] += Math.abs((sv-sb)/sw - o); acc.ours[1]++; acc.old[0] += Math.abs((sv0-sb0)/sw0 - o); acc.old[1]++; acc.avg[0] += Math.abs(mean(raw) - o); acc.avg[1]++; used++;
+        ALPHAS.forEach((a, k) => { rec.st[k][0] += Math.abs((sv - a*sb)/sw - o); rec.st[k][1]++; rec.old[k][0] += Math.abs((sv0 - a*sb0)/sw0 - o); rec.old[k][1]++; });
+        rec.avg[0] += Math.abs(mean(raw) - o); rec.avg[1]++;
       }
-      if(used >= 18) days++;
+      if(used >= 18){ days++; recs.push(rec); }
       // Regen ja/nein zwischen 8 und 20 Uhr (ab 0,5 mm)
       let o = 0, on = 0; const ms = {};
       for(let i=s0;i<s0+24;i++){ const h = D.lh[i]; if(h <= WIN_START || h > WIN_END) continue;
@@ -615,6 +635,12 @@ async function computeAllStats(lat, lon, offSec, tz){
     // Ortsabhängig: Die neue Mischung wird nur verwendet, wenn sie hier in den letzten 14 Tagen nicht schlechter war
     useStack = !(acc.old[1] && acc.old[0] < acc.ours[0]);
     if(!useStack){ for(const k of ['d1','d2','d4','d6']) for(const id in W[k]) delete W[k][id].tw; acc.ours = acc.old; if(station) longMix(W); }
+    // Stärke der Ortskorrektur: für heute aus allen Tagen der Bilanz; für die Bilanz selbst je Tag nur aus den Tagen davor
+    const key = useStack ? 'st' : 'old';
+    alpha = bestAlpha(recs, key);
+    recs.forEach((r, j) => { r.a = bestAlpha(recs.slice(0, j), key); });
+    if(recs.length){ const e = recs.reduce((t, r) => t + r[key][ALPHAS.indexOf(r.a)][0], 0), c = recs.reduce((t, r) => t + r[key][ALPHAS.indexOf(r.a)][1], 0); if(c) acc.ours = [e, c]; }
+    for(const k of ['d1','d2','d4','d6']) damp(W[k], alpha);
     if(days >= 5){
       const pm = Object.entries(per).map(([id,v]) => ({id, mae:v[0]/v[1]})).sort((a,b)=>a.mae-b.mae);
       track = {days, ours: acc.ours[0]/acc.ours[1], avg: acc.avg[0]/acc.avg[1], best: pm[0], models: pm};
@@ -628,6 +654,7 @@ async function computeAllStats(lat, lon, offSec, tz){
         let so = 0, sa = 0, nn = 0;
         for(const s0 of use){
           if(s0 < 20*24) continue;
+          const aDay = (recs.find(r => r.s0 === s0) || {a: 1}).a;
           const Wl = {}, Bl = {}, errs = [];
           for(const m of ok){ const F = D.per[m.id][key], sm = new Array(BINS).fill(0), c = new Array(BINS).fill(0);
             for(let i=Math.max(0, s0-WINDOW_DAYS*24); i<s0; i++){ if(!D.past[i] || F[i]==null || D.obsT[i]==null) continue; const k = binOf(D.lh[i]); sm[k] += F[i]-D.obsT[i]; c[k]++; }
@@ -643,7 +670,7 @@ async function computeAllStats(lat, lon, offSec, tz){
           for(let i=s0;i<s0+24;i++){ const o = D.obsT[i]; if(o==null) continue;
             let sw=0, sv=0; const raw=[];
             for(const [m] of errs){ const f = D.per[m.id][key][i]; if(f==null) continue; raw.push(f);
-              const ww = sw2 && useStack ? sw2[isDayH(D.lh[i]) ? 1 : 0][ms.indexOf(m)] : Wl[m.id]; sw += ww; sv += ww*(f - Bl[m.id][binOf(D.lh[i])]); }
+              const ww = sw2 && useStack ? sw2[isDayH(D.lh[i]) ? 1 : 0][ms.indexOf(m)] : Wl[m.id]; sw += ww; sv += ww*(f - aDay*Bl[m.id][binOf(D.lh[i])]); }
             if(raw.length < 3) continue; so += Math.abs(sv/sw - o); sa += Math.abs(mean(raw) - o); nn++; }
         }
         if(nn >= 24*5) track.leads.push({lead: L, ours: so/nn, avg: sa/nn});
@@ -659,7 +686,7 @@ async function computeAllStats(lat, lon, offSec, tz){
     for(const s0 of starts.slice(-STAND_DAYS)){
       if(s0 < 20*24) continue;
       await new Promise(r => setTimeout(r, 0));
-      const Ww = weightsAt(D, s0, hilly, useStack);
+      const Ww = damp(weightsAt(D, s0, hilly, useStack), alpha);
       const rk = rainK(s0), obsH = [], obsP = [], ourH = [], ourP = [];
       for(let i=s0;i<s0+24;i++){
         obsH.push(D.obsT[i]); obsP.push(D.obsP[i]);
@@ -705,7 +732,7 @@ async function computeAllStats(lat, lon, offSec, tz){
   const windK = station ? {w: windF('wind_speed_10m_previous_day1', D.obsW), g: windF('wind_gusts_10m_previous_day1', D.obsG)} : null;
   const XT = {};
   if(station) for(const b of BUCKETS.filter(b => b.k !== 'd6')) XT[b.k] = extStats(D, `temperature_2m_previous_day${b.off}`, D.n);
-  return {obsErr, W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, XT, windK,
+  return {obsErr, W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, alpha, XT, windK,
           station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev, uhi:station.uhi || null} : null};
 }
 
@@ -1778,6 +1805,8 @@ function trackBlock(R){
   if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station liegt im Stadtgebiet von ${esc(st.uhi.city)}, dieser Ort aber außerhalb. Städte sind vor allem nachts wärmer als das Umland – hier im Jahresmittel nachts um ${fmt1(st.uhi.night)}°, im Sommer mehr. Die Messwerte werden deshalb um diesen Betrag (je Monat und Uhrzeit) verringert, bevor sie mit den Vorhersagen verglichen werden.</p>`;
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
     html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. Das wird ausgeglichen, getrennt nach Tageszeit und Wetterlage (klare, windstille Stunden extra).</p>`;
+  if(S.alpha != null && S.alpha < 1)
+    html += `<p><b>Ortskorrektur abgeschwächt:</b> In den letzten zwei Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
       html += `<p><b>Wind:</b> Wind und Böen werden an die Messungen der Station angepasst (zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}).</p>`;
   if(S.rainK && Math.abs(1 - S.rainK) >= 0.15)
@@ -1800,7 +1829,7 @@ function trackBlock(R){
         row('App', r.ours, true) + row('Ø alle', r.avg) + (r.best ? row(`Beste Einzelvorhersage${bm ? ` <span class="sub" style="white-space:nowrap">${shortName(bm)}</span>` : ''}`, r.best.hits) : '');
     }
     // Ehrlich erklären, wenn der einfache Durchschnitt zuletzt vorn lag (meist nach einem Wetterumschwung)
-    const worseNote = leads[0] && leads[0].ours > leads[0].avg ? `<div class="explain" style="padding-top:8px"><p>Hier lag zuletzt der einfache Durchschnitt vorn. Das passiert meist nach einem Wetterumschwung: Die Ortskorrektur lernt aus den letzten 30 Tagen, wie die Vorhersagen an diesem Ort danebenliegen, und braucht etwa zwei Wochen, bis sie sich umgestellt hat.</p></div>` : '';
+    const worseNote = leads[0] && leads[0].ours > leads[0].avg ? `<div class="explain" style="padding-top:8px"><p>Hier lag zuletzt der einfache Durchschnitt vorn. Das passiert meist nach einem Wetterumschwung: Die Ortskorrektur lernt aus den letzten 30 Tagen, wie die Vorhersagen an diesem Ort danebenliegen, und zieht nach einem Wechsel eine Weile in die alte Richtung.${S.alpha != null && S.alpha < 1 ? ' Die App schwächt sie deshalb gerade ab.' : ''}</p></div>` : '';
     html += `</div>${worseNote}<div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). „Ø alle“ ist der einfache Durchschnitt aller Einzelvorhersagen ohne Ortskorrektur. „Unterschied“: um wie viel Prozent die Abweichung der App kleiner (besser) oder größer (schlechter) war. Niederschlag: an wie vielen Tagen die Vorhersage „Niederschlag“ (ab 0,5 mm) oder „trocken“ zwischen 8 und 20 Uhr stimmte. Für jeden Tag wurde nur genutzt, was vorher bekannt war.</div>`;
   }
   return html;
