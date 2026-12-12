@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-12.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-12.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1787,9 +1787,11 @@ function trackBlock(R){
     const leads = T.leads || [{lead:1, ours:T.ours, avg:T.avg}];
     const f1 = v => v.toLocaleString('de-DE', {minimumFractionDigits:1, maximumFractionDigits:1});
     html += `<div class="dsec" style="padding:0 16px">Trefferbilanz · letzte ${T.days} Tage</div><div class="track">
-      <div class="hrow head"><div class="n">Temperatur</div><div>App</div><div>Ø alle</div><div>besser</div></div>` +
-      leads.map(l => { const g = Math.round((1 - l.ours/l.avg)*100);
-        return `<div class="hrow"><div class="n">${l.lead === 1 ? '1 Tag' : l.lead + ' Tage'} im Voraus</div><div class="us">±${f1(l.ours)}°</div><div>±${f1(l.avg)}°</div><div class="${g > 0 ? 'plus' : ''}">${g > 0 ? g + ' %' : g === 0 ? 'gleich' : 'nein'}</div></div>`; }).join('');
+      <div class="hrow head"><div class="n">Temperatur</div><div>App</div><div>Ø alle</div><div>Unterschied</div></div>` +
+      // besser: um so viel % kleiner ist die Abweichung der App; schlechter: um so viel % größer
+      leads.map(l => { const b = Math.round((1 - l.ours/l.avg)*100), w = Math.round((l.ours/l.avg - 1)*100);
+        const diff = b > 0 ? `<div class="plus">${b} %<span class="sub">besser</span></div>` : w > 0 ? `<div class="minus">${w} %<span class="sub">schlechter</span></div>` : '<div>gleich</div>';
+        return `<div class="hrow"><div class="n">${l.lead === 1 ? '1 Tag' : l.lead + ' Tage'} im Voraus</div><div class="us">±${f1(l.ours)}°</div><div>±${f1(l.avg)}°</div>${diff}</div>`; }).join('');
     if(T.rain){
       // Niederschlag als drei klare Zeilen: App, Durchschnitt der Modelle, bestes Einzelmodell
       const r = T.rain, bm = r.best && ALL_MODELS.find(m => m.id === r.best.id);
@@ -1799,7 +1801,7 @@ function trackBlock(R){
     }
     // Ehrlich erklären, wenn der einfache Durchschnitt zuletzt vorn lag (meist nach einem Wetterumschwung)
     const worseNote = leads[0] && leads[0].ours > leads[0].avg ? `<div class="explain" style="padding-top:8px"><p>Hier lag zuletzt der einfache Durchschnitt vorn. Das passiert meist nach einem Wetterumschwung: Die Ortskorrektur lernt aus den letzten 30 Tagen, wie die Vorhersagen an diesem Ort danebenliegen, und braucht etwa zwei Wochen, bis sie sich umgestellt hat.</p></div>` : '';
-    html += `</div>${worseNote}<div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). „Ø alle“ ist der einfache Durchschnitt aller Einzelvorhersagen ohne Ortskorrektur. Niederschlag: an wie vielen Tagen die Vorhersage „Niederschlag“ (ab 0,5 mm) oder „trocken“ zwischen 8 und 20 Uhr stimmte. Für jeden Tag wurde nur genutzt, was vorher bekannt war.</div>`;
+    html += `</div>${worseNote}<div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). „Ø alle“ ist der einfache Durchschnitt aller Einzelvorhersagen ohne Ortskorrektur. „Unterschied“: um wie viel Prozent die Abweichung der App kleiner (besser) oder größer (schlechter) war. Niederschlag: an wie vielen Tagen die Vorhersage „Niederschlag“ (ab 0,5 mm) oder „trocken“ zwischen 8 und 20 Uhr stimmte. Für jeden Tag wurde nur genutzt, was vorher bekannt war.</div>`;
   }
   return html;
 }
