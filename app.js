@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-13.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-13.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -124,6 +124,9 @@ function splitByModel(block, modelIds){
 
 /* ================= Daten laden ================= */
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
+// Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
+// sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
+const STATS_VER = '2026-12-12.3';
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 const PAST_DAYS = 46;           // so weit zurück werden alte Vorhersagen geholt
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
@@ -230,7 +233,8 @@ async function loadAll2(lat, lon, force){
   const key = `wx:${lat.toFixed(2)},${lon.toFixed(2)}`, skey = `wxs:${lat.toFixed(2)},${lon.toFixed(2)}`;
   const c = store.get(key);
   let S = store.get(skey);
-  const statsDue = !S || S.v !== BUILD || Date.now()-S.t > STATS_MIN*60e3;
+  const statsOld = S => !S || !S.v || S.v < STATS_VER;   // gespeicherte Prüfung aus älterer Rechnung (Stände ab STATS_VER sind gleichwertig)
+  const statsDue = statsOld(S) || Date.now()-S.t > STATS_MIN*60e3;
   if(!force && !statsDue && c && Date.now()-c.t < CACHE_MIN*60e3){ state.dataTime = c.t; return {...c.d, stats:S}; }
   if(DEMO){ state.dataTime = Date.now(); return makeDemo(); }
   const u = urls(lat, lon);
@@ -247,9 +251,9 @@ async function loadAll2(lat, lon, force){
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
     statsP = computeAllStats(lat, lon, fc.value.utc_offset_seconds, fc.value.timezone)
-      .then(N => { N.t = N.obsErr ? Date.now() - (STATS_MIN - 10)*60e3 : Date.now(); N.v = BUILD; store.set(skey, N); return N; })   // ohne Messwerte wegen Fehler: nach 10 Min. neu
+      .then(N => { N.t = N.obsErr ? Date.now() - (STATS_MIN - 10)*60e3 : Date.now(); N.v = STATS_VER; store.set(skey, N); return N; })   // ohne Messwerte wegen Fehler: nach 10 Min. neu
       .catch(() => null);
-    if(S && S.v !== BUILD) S = null;
+    if(S && statsOld(S)) S = null;
   }
   try{
     Object.keys(localStorage).filter(k => /^wxs?:\d/.test(k) && k!==key && k!==skey)
