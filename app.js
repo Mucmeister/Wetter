@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-13.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-13.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1916,9 +1916,10 @@ function pegelAlerts(){
   });
 }
 /* ================= Luftqualität ================= */
-// Europäischer Luftqualitätsindex der EU-Umweltagentur (EEA); Werte von CAMS (Copernicus) über Open-Meteo.
-// Klassen 0–20 gut, 20–40 annehmbar, 40–60 mäßig, 60–80 schlecht, 80–100 sehr schlecht, darüber extrem schlecht
-const AQ_CL = [[20,'gut','#50f0e6'],[40,'annehmbar','#5fd3a6'],[60,'mäßig','#f0e641'],[80,'schlecht','#ff7a66'],[100,'sehr schlecht','#f0608c'],[Infinity,'extrem schlecht','#c08ae8']];
+// Europäischer Luftqualitätsindex der EU-Umweltagentur (EEA, sechs Klassen good … extremely poor); Werte von CAMS (Copernicus) über Open-Meteo.
+// Wörter wie beim Index des Umweltbundesamts (sehr gut … sehr schlecht) plus „extrem schlecht“; Farben als Ampelfolge
+// blau – grün – gelb – orange – rot – violett, damit benachbarte Stufen klar unterscheidbar sind
+const AQ_CL = [[20,'sehr gut','#4fc3f7'],[40,'gut','#66d17a'],[60,'mäßig','#f2e14c'],[80,'schlecht','#ff9a45'],[100,'sehr schlecht','#ff5a5a'],[Infinity,'extrem schlecht','#c58af0']];
 const AQ_POL = [['pm2_5','Feinstaub (PM2,5)','Feinstaub'],['pm10','Feinstaub (PM10)','Feinstaub'],['nitrogen_dioxide','Stickstoffdioxid','Stickstoffdioxid'],['ozone','Ozon','Ozon']];
 const aqClass = v => AQ_CL.findIndex(c => v < c[0]);
 function aqData(R){
