@@ -389,6 +389,22 @@ html{background:#11171c}
 .flashl{filter:sepia(1) saturate(9) hue-rotate(5deg) brightness(1.9) drop-shadow(0 0 2px rgba(255,220,60,.9))}
 .xpanel .dcap{padding:10px 16px 0;margin:0}
 .xpanel .hchart{padding-bottom:12px}
+.tile .v.aqv{font-size:24px;line-height:1.25;margin-top:10px;font-weight:500}
+.aqbar{display:flex;gap:2px;height:6px;margin:10px 0 8px;position:relative}
+.aqbar i{flex:1;border-radius:2px;opacity:.5}
+.aqbar b{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;background:#f3eee4;box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
+.aqsum{padding:10px 16px 0;font-size:14px;line-height:1.4}
+.aqchart{padding:10px 16px 0;position:relative}
+.aqchart svg{display:block;width:100%;height:56px}
+.aqax{position:relative;height:16px;margin-top:3px;font-size:11px;color:var(--fg3);font-weight:500}
+.aqax span{position:absolute;white-space:nowrap}
+.aqrows{padding:10px 16px 0}
+.aqrow{display:grid;grid-template-columns:minmax(0,1fr) 84px 96px;gap:8px;font-size:14px;padding:7px 0;border-top:1px solid var(--line)}
+.aqrow > div:nth-child(2){text-align:right;font-variant-numeric:tabular-nums}
+.aqrow > div:nth-child(3){text-align:right;font-weight:600}
+.aqrow.head{font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--fg3);border-top:0;padding-top:0}
+.aqrow.head > div{color:var(--fg3);font-weight:500}
+#pAQ .dcap{padding:10px 16px 14px}
 
 /* 10-Tage-Liste: Umschalter und Niederschlagsansicht */
 .card h3 .dsw{margin-left:auto;display:inline-flex;background:rgba(255,255,255,.07);border-radius:9px;padding:2px;gap:2px}

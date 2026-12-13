@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-12.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-13.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1273,7 +1273,7 @@ let state = {place:null, res:null, mapLayers:null};
 function render(place, R){
   $('#btnLoc').style.opacity = 1;
   if(!R.days.length || !R.cur){ $('#app').innerHTML = `<div class="hero"><div class="place">${esc(place.name)}</div></div><div class="err">Für diesen Ort liegen gerade keine vollständigen Vorhersagedaten vor. Zum erneuten Versuch nach unten ziehen.</div>`; return; }
-  const c = R.cur, today = R.days[0];
+  const c = R.cur, today = R.days[0], AQN = aqData(R);
   const hc = nowCond(R);
   // Hintergrund
   const cls = [];
@@ -1360,6 +1360,7 @@ function render(place, R){
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card xpanel gfull" id="pWind"><h3>Wind · nächste 36 Stunden</h3><div class="dcap">Pfeil: wohin der Wind weht</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
     <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
+    ${AQN ? aqTile(AQN) + aqPanel(AQN) : ''}
   </div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
@@ -1405,6 +1406,7 @@ function render(place, R){
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
   Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
+  Luftqualität, Pollen &amp; UV: Copernicus Atmosphere Monitoring Service (CAMS, Europäische Union) über Open-Meteo<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
   ${standTxt(R)}</div>`;
@@ -1913,6 +1915,61 @@ function pegelAlerts(){
     return ['flood', head, sub];
   });
 }
+/* ================= Luftqualität ================= */
+// Europäischer Luftqualitätsindex der EU-Umweltagentur (EEA); Werte von CAMS (Copernicus) über Open-Meteo.
+// Klassen 0–20 gut, 20–40 annehmbar, 40–60 mäßig, 60–80 schlecht, 80–100 sehr schlecht, darüber extrem schlecht
+const AQ_CL = [[20,'gut','#50f0e6'],[40,'annehmbar','#5fd3a6'],[60,'mäßig','#f0e641'],[80,'schlecht','#ff7a66'],[100,'sehr schlecht','#f0608c'],[Infinity,'extrem schlecht','#c08ae8']];
+const AQ_POL = [['pm2_5','Feinstaub (PM2,5)','Feinstaub'],['pm10','Feinstaub (PM10)','Feinstaub'],['nitrogen_dioxide','Stickstoffdioxid','Stickstoffdioxid'],['ozone','Ozon','Ozon']];
+const aqClass = v => AQ_CL.findIndex(c => v < c[0]);
+function aqData(R){
+  const P = state.place, Q = state.aq;
+  if(!Q || !Q.d || !Q.d.hourly || !P || Q.key !== P.lat + ',' + P.lon) return null;
+  const A = Q.d.hourly, now = R.hourly[R.nowIdx] && R.hourly[R.nowIdx].t, i = now ? A.time.indexOf(now.slice(0,13) + ':00') : -1;
+  return i >= 0 && A.european_aqi && A.european_aqi[i] != null ? {A, i, d0: now.slice(0,10)} : null;
+}
+// Hauptursache: Schadstoff mit dem höchsten Teilindex
+const aqCause = (A, k) => { const x = AQ_POL.map(([key,, short]) => ({short, v: A['european_aqi_' + key] && A['european_aqi_' + key][k]})).filter(x => x.v != null).sort((a,b) => b.v - a.v)[0];
+  return x ? x.short : null; };
+const aqWhen = (Q, k) => { const t = Q.A.time[k], dd = Math.round((Date.parse(t.slice(0,10)) - Date.parse(Q.d0))/864e5);
+  return `${dd === 0 ? 'heute' : dd === 1 ? 'morgen' : 'übermorgen'} gegen ${+t.slice(11,13)} Uhr`; };
+function aqTile(Q){
+  const {A, i} = Q, v = A.european_aqi[i], k = aqClass(v), cl = AQ_CL[k];
+  const lo = k ? AQ_CL[k-1][0] : 0, frac = Math.max(0, Math.min(1, (v - lo)/20)), pos = (k + frac)/AQ_CL.length*100;
+  // nächste Änderung innerhalb von 24 Stunden
+  let nxt = '';
+  for(let j = i+1; j <= i+24 && j < A.time.length; j++){ const w = A.european_aqi[j]; if(w == null) continue;
+    const kj = aqClass(w); if(kj !== k){ nxt = `${aqWhen(Q, j).replace(' gegen ', ' ab etwa ')} ${AQ_CL[kj][1]}`; break; } }
+  const cause = k >= 2 ? aqCause(A, i) : null;
+  return `<div class="card tap" data-p="pAQ"><h3>Luftqualität<i class="chev">›</i></h3><div class="tile">
+    <div class="v aqv" style="color:${cl[2]}">${cl[1]}</div>
+    <div class="aqbar">${AQ_CL.map(c => `<i style="background:${c[2]}"></i>`).join('')}<b style="left:calc(${pos.toFixed(1)}% - 2px)"></b></div>
+    <div class="s">${[cause ? `vor allem ${cause}` : '', nxt || 'bleibt so bis morgen'].filter(Boolean).join('<br>')}</div></div></div>`;
+}
+function aqPanel(Q){
+  const {A, i} = Q, n = Math.min(48, A.time.length - i), W = 300, H = 56, bw = W/n;
+  let bars = '', ax = '', worst = i;
+  const top = Math.max(60, ...A.european_aqi.slice(i, i+n).filter(v => v != null));   // Skala bis mindestens „mäßig“
+  for(let j = 0; j < n; j++){ const k = i + j, v = A.european_aqi[k]; if(v == null) continue;
+    if(v > A.european_aqi[worst]) worst = k;
+    const h = Math.max(3, v/top*(H-4));
+    bars += `<rect x="${(j*bw + 0.6).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${AQ_CL[aqClass(v)][2]}" fill-opacity=".85"/>`;
+    const hh = +A.time[k].slice(11,13);
+    if(j === 0 || (hh % 6 === 0 && j >= 3)) ax += `<span style="left:${(j/n*100).toFixed(1)}%">${j === 0 ? 'Jetzt' : hh === 0 ? A.time[k].slice(8,10) + '.' + A.time[k].slice(5,7) + '.' : hh}</span>`;
+  }
+  const k0 = aqClass(A.european_aqi[i]), kw = aqClass(A.european_aqi[worst]);
+  const kb = Math.min(...A.european_aqi.slice(i, i+n).filter(v => v != null).map(aqClass));
+  const sum = kw === kb ? `In den nächsten 48 Stunden durchgehend ${AQ_CL[kw][1]}.`
+    : kw <= k0 ? `In den nächsten 48 Stunden nicht schlechter als jetzt, zeitweise ${AQ_CL[kb][1]}.`
+    : `Am schlechtesten ${aqWhen(Q, worst)}: ${AQ_CL[kw][1]}${kw >= 2 && aqCause(A, worst) ? `, vor allem ${aqCause(A, worst)}` : ''}.`;
+  const rows = AQ_POL.map(([key, name]) => { const c = A[key] && A[key][i], x = A['european_aqi_' + key] && A['european_aqi_' + key][i];
+    if(c == null || x == null) return ''; const cl = AQ_CL[aqClass(x)];
+    return `<div class="aqrow"><div>${name}</div><div>${Math.round(c)} µg/m³</div><div style="color:${cl[2]}">${cl[1]}</div></div>`; }).join('');
+  return `<div class="card xpanel gfull" id="pAQ"><h3>Luftqualität · nächste 48 Stunden</h3>
+    <div class="aqsum">${sum}</div>
+    <div class="aqchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg><div class="aqax">${ax}</div></div>
+    <div class="aqrows"><div class="aqrow head"><div>Jetzt</div><div>Wert</div><div>Einstufung</div></div>${rows}</div>
+    <div class="dcap">Europäischer Luftqualitätsindex der EU-Umweltagentur. Berechnete Werte des Copernicus-Dienstes CAMS, keine Messung – an viel befahrenen Straßen ist die Belastung oft höher.</div></div>`;
+}
 function alertsBlock(R, AQ){
   const out = [...pegelAlerts()], H = R.hourly, i0 = R.nowIdx;
   // Glätte und Frost in den nächsten 18 Stunden
@@ -2144,8 +2201,8 @@ function setPlace(p){ p = {...p, lat: Math.round(p.lat*100)/100, lon: Math.round
 async function loadAQ(p){
   const key = p.lat + ',' + p.lon;
   if(state.aq && state.aq.key === key && Date.now() - state.aq.t < 60*60e3) return false;
-  const v = 'uv_index,european_aqi,european_aqi_pm2_5,european_aqi_pm10,european_aqi_ozone,european_aqi_nitrogen_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen';
-  const d = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&hourly=${v}&forecast_days=2`, 10000);
+  const v = 'uv_index,european_aqi,european_aqi_pm2_5,european_aqi_pm10,european_aqi_ozone,european_aqi_nitrogen_dioxide,pm2_5,pm10,nitrogen_dioxide,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen';
+  const d = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&hourly=${v}&forecast_days=3`, 10000);
   state.aq = {key, t: Date.now(), d}; return true;
 }
 let loading = false, loadSeq = 0;
@@ -2178,8 +2235,9 @@ async function load(force){
     let cur = data;
     const patch = add => {
       if(my !== loadSeq || document.body.classList.contains('mapopen')) { cur = {...cur, ...add}; return; }
-      const y = window.scrollY, open = [...document.querySelectorAll('.detail.open')].map(x => x.id), mo = document.querySelector('.models.open');
+      const y = window.scrollY, open = [...document.querySelectorAll('.detail.open')].map(x => x.id), mo = document.querySelector('.models.open'), xo = [...document.querySelectorAll('.xpanel.open')].map(x => x.id);
       cur = {...cur, ...add}; show(cur);
+      xo.forEach(id => { document.getElementById(id)?.classList.add('open'); document.querySelector(`.card.tap[data-p="${id}"]`)?.classList.add('on'); });
       open.forEach(id => id === 'detH' ? toggleHist(true) : toggleDetail(+id.slice(3), true));
       if(mo) document.querySelector('.models')?.classList.add('open');
       window.scrollTo(0, y);
@@ -2189,7 +2247,7 @@ async function load(force){
       data.statsP ? data.statsP.then(N => { if(N) patch({stats: N}); }).catch(() => {}) : null,
       (radarEng && radarEng.place(), null),
       data.mos ? null : loadMOS(p.lat, p.lon, data.fc && data.fc.elevation).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
-      loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res && alertsBlock(state.res, state.aq.d)) patch({}); }).catch(() => {}),
+      loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
     ]);
   }catch(e){
