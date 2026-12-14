@@ -1,1 +1,1 @@
-{"updated":"2026-12-13T13:15:36.642Z","pegel":[]}
+{"updated":"2026-12-14T03:37:05.473Z","pegel":[{"name":"Mainleus","river":"Main","lat":50.09944,"lon":11.37271,"cm":199,"ms":0,"msFc":1,"fc":{"max":220,"at":"2026-12-14T16:00"},"limits":[220,290,320,400],"time":"14.12.2026, 04:30","url":"https://www.hnd.bayern.de/pegel/oberer_main_elbe/mainleus-24003009","src":"HND Bayern"}]}
