@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-13.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-14.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -238,7 +238,12 @@ async function loadAll2(lat, lon, force){
   if(!force && !statsDue && c && Date.now()-c.t < CACHE_MIN*60e3){ state.dataTime = c.t; return {...c.d, stats:S}; }
   if(DEMO){ state.dataTime = Date.now(); return makeDemo(); }
   const u = urls(lat, lon);
-  const [fc, ens] = await Promise.allSettled([getJSON(u.fc, 30000), getJSON(u.ens, 30000)]);
+  // Die Ensemble-Abfrage (Spannen, Regenwahrscheinlichkeit) ist manchmal sehr langsam (gemessen bis 15 s).
+  // Die Seite wartet darauf höchstens 2,5 s länger als auf die Vorhersage und zeichnet nach, sobald sie da ist.
+  const ensP = getJSON(u.ens, 30000);
+  const [fc] = await Promise.allSettled([getJSON(u.fc, 30000)]);
+  const ensQ = ensP.then(v => ({status:'fulfilled', value:v}), e => ({status:'rejected', reason:e}));
+  const ens = await Promise.race([ensQ, new Promise(r => setTimeout(() => r(null), 2500))]) || {status:'late'};
   if(fc.status!=='fulfilled'){
     // Offline oder Server-Fehler: letzten Stand zeigen, falls vorhanden
     if(c){ state.dataTime = c.t; state.stale = true; return {...c.d, stats:S}; }
@@ -246,7 +251,11 @@ async function loadAll2(lat, lon, force){
   }
   state.dataTime = Date.now(); state.stale = false;
   const d = {fc: fc.value, ens: ens.status==='fulfilled'? ens.value : null,
-             errs: [ens].filter(x=>x.status!=='fulfilled').map(x=>String(x.reason&&x.reason.message||x.reason))};
+             errs: [ens].filter(x=>x.status==='rejected').map(x=>String(x.reason&&x.reason.message||x.reason))};
+  // verspätetes Ensemble: nachreichen und im Zwischenspeicher ergänzen
+  const ensLate = ens.status === 'late' ? ensQ.then(x => { if(x.status !== 'fulfilled') return null;
+    try{ const c2 = store.get(key); if(c2 && c2.d && !c2.d.ens){ c2.d.ens = x.value; store.set(key, c2); } }catch(e){}
+    return x.value; }) : null;
   let statsP = null;
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
@@ -260,7 +269,7 @@ async function loadAll2(lat, lon, force){
       .map(k => ({k, t:(store.get(k)||{}).t||0})).sort((a,b)=>b.t-a.t).slice(2).forEach(x => localStorage.removeItem(x.k));   // Speicher schonen (iPhone: ca. 5 MB)
   }catch(e){}
   store.set(key, {t:Date.now(), d});
-  return {...d, stats:S, statsP};
+  return {...d, stats:S, statsP, ensLate};
 }
 
 /* ============ Messwerte: Innenstadt (LMU) oder nächste DWD-Station ============ */
@@ -1424,7 +1433,7 @@ function render(place, R){
   $('#howToggle').onclick = $('.models .teaser').onclick = () => $('.models').classList.toggle('open');
   $('#star').onclick = () => { toggleFav(place); render(place, R); };
   swipeFavs();
-  try{ initMap(place); }catch(e){ const m = $('#map'); if(m) m.innerHTML = '<div class="loading" style="padding:120px 0">Karte gerade nicht verfügbar</div>'; }
+  lazyMap(place);
 }
 
 // ===== Rückblick: Wie war es wirklich – und was war vorhergesagt? =====
@@ -2129,6 +2138,17 @@ function radarEngine(){
     return E;
   }catch(err){ return null; }
 }
+// Karte erst laden, wenn sie in die Nähe des Bildschirms kommt: Kartenkacheln und Radarbilder (DWD, teils 5–20 s)
+// sollen beim Öffnen nicht mit den Wetterdaten um die Verbindung konkurrieren
+let mapIO = null;
+function lazyMap(place){
+  const h = $('#map'); if(!h) return;
+  const go = () => { try{ initMap(place); }catch(e){ const m = $('#map'); if(m) m.innerHTML = '<div class="loading" style="padding:120px 0">Karte gerade nicht verfügbar</div>'; } };
+  if(mapIO){ mapIO.disconnect(); mapIO = null; }
+  if((map && mapKey === place.lat + ',' + place.lon) || !('IntersectionObserver' in window)) return go();
+  mapIO = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)){ mapIO.disconnect(); mapIO = null; go(); } }, {rootMargin: '600px 0px'});
+  mapIO.observe(h);
+}
 function initMap(place){
   const holder = $('#map'); if(!holder) return;
   if(typeof L === 'undefined') { holder.innerHTML = '<div class="loading" style="padding:120px 0">Karte nicht verfügbar</div>'; return; }
@@ -2250,6 +2270,7 @@ async function load(force){
     await Promise.all([
       data.liveP ? data.liveP.then(L => patch(L)).catch(() => {}) : null,
       data.statsP ? data.statsP.then(N => { if(N) patch({stats: N}); }).catch(() => {}) : null,
+      data.ensLate ? data.ensLate.then(E => { if(E) patch({ens: E}); }).catch(() => {}) : null,
       (radarEng && radarEng.place(), null),
       data.mos ? null : loadMOS(p.lat, p.lon, data.fc && data.fc.elevation).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
       loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
