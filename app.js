@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1458,7 +1458,6 @@ function render(place, R){
   document.querySelectorAll('.card.tap').forEach(t => t.onclick = () => { const p = document.getElementById(t.dataset.p); if(!p) return; const open = !p.classList.contains('open'); p.classList.toggle('open', open); t.classList.toggle('on', open); if(open) setTimeout(() => p.scrollIntoView({behavior:'smooth', block:'nearest'}), 50); });
   $('#howToggle').onclick = $('.models .teaser').onclick = () => $('.models').classList.toggle('open');
   $('#star').onclick = () => { toggleFav(place); render(place, R); };
-  swipeFavs();
   lazyMap(place);
 }
 
@@ -1791,15 +1790,31 @@ const isFav = p => favs().some(f => sameP(f,p));
 function toggleFav(p){ const f = favs(); store.set('wx:favs', isFav(p) ? f.filter(x => !sameP(x,p)) : f.concat([{name:p.name, lat:p.lat, lon:p.lon, region:p.region}])); }
 function favDots(p){ const f = favs(); if(f.length < 2) return ''; const i = f.findIndex(x => sameP(x,p));
   return `<div class="dots">${f.map((x,k) => `<i class="${k===i?'on':''}"></i>`).join('')}</div>`; }
+// Wischen nach links/rechts wechselt zum nächsten gespeicherten Ort – überall auf der Seite, außer in Bereichen, die selbst
+// waagerecht scrollen (Stundenleisten, Karte) und am Bildschirmrand (Zurück-Geste). Die Scrollposition bleibt erhalten.
+function hScrolls(el){
+  for(; el && el !== document.body; el = el.parentElement){
+    if(el.matches && el.matches('input,textarea,select,#map,.mapwrap,.mapbar,#sheet')) return true;
+    if(el.scrollWidth > el.clientWidth + 2){ const o = getComputedStyle(el).overflowX; if(o === 'auto' || o === 'scroll') return true; }
+  }
+  return false;
+}
 function swipeFavs(){
-  const el = $('#hero'); if(!el) return; let x0 = null, y0 = null;
-  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive:true});
-  el.addEventListener('touchend', e => {
+  let x0 = null, y0 = null, t0 = 0;
+  window.addEventListener('touchstart', e => {
+    x0 = null; if(e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if(t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+    if(document.body.classList.contains('mapopen') || $('#sheet').classList.contains('open') || hScrolls(e.target)) return;
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
+  }, {passive:true});
+  window.addEventListener('touchend', e => {
     if(x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    const f = favs(); if(f.length < 2 || Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+    const f = favs(); if(f.length < 2 || Math.abs(dx) < 70 || Math.abs(dx) < 2*Math.abs(dy) || Date.now() - t0 > 700) return;
     let i = f.findIndex(x => sameP(x, state.place)); i = (i < 0 ? 0 : i + (dx < 0 ? 1 : -1) + f.length) % f.length;
+    if(window.scrollY > 40){ state.keepScroll = window.scrollY; toast(`${f[i].name} · ${i + 1} von ${f.length}`); }
     setPlace(f[i]);
-  });
+  }, {passive:true});
 }
 
 // Sicherheit der Temperatur: Breite der Spanne, in der 8 von 10 Rechenläufen liegen (die größere von Hoch und Tief)
@@ -2289,7 +2304,10 @@ async function load(force){
   const my = ++loadSeq; loading = true;
   const p = state.place;
   const shown = $('#app').querySelector('.hero .place');
-  if(!shown || shown.textContent !== p.name) $('#app').innerHTML = `<div class="loading"><div class="spin"></div>Lade ${esc(p.name)} …</div>`;
+  // beim Wischen weiter unten auf der Seite: alten Inhalt gedämpft stehen lassen, danach an derselben Stelle weiterlesen
+  const keep = state.keepScroll; state.keepScroll = null;
+  if(keep != null && shown){ $('#app').classList.add('switching'); }
+  else if(!shown || shown.textContent !== p.name) $('#app').innerHTML = `<div class="loading"><div class="spin"></div>Lade ${esc(p.name)} …</div>`;
   try{
     const data = await loadAll(p.lat, p.lon, force);
     if(my !== loadSeq) return;                      // inzwischen wurde ein anderer Ort gewählt
@@ -2302,6 +2320,7 @@ async function load(force){
       const R = build(d); state.res = R; render(p, R);
     };
     show(data); ptrDone();
+    if(keep != null){ $('#app').classList.remove('switching'); window.scrollTo(0, keep); }
     // Nachzügler (Live-Daten, Prüfdaten) still einarbeiten; offene Ansichten und Scrollposition bleiben
     let cur = data;
     const patch = add => {
@@ -2324,7 +2343,7 @@ async function load(force){
     ]);
   }catch(e){
     if(my === loadSeq) $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">${esc(errText(e))}<br>Zum erneuten Versuch nach unten ziehen.</div>`;
-  }finally{ if(my === loadSeq){ loading = false; ptrDone(); } }
+  }finally{ if(my === loadSeq){ loading = false; ptrDone(); $('#app').classList.remove('switching'); } }
 }
 const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 // Zeitpunkt eines Datenstands: heute nur Uhrzeit, sonst mit Tag („gestern 14:05“, „Dienstag 14:05“)
@@ -2489,4 +2508,5 @@ state.place = store.get('wx:place') || DEFAULT_PLACE;
 { const q = new URLSearchParams(location.search), la = parseFloat(q.get('lat')), lo = parseFloat(q.get('lon'));
   if(isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) state.place = {name: (q.get('ort') || 'Geteilter Ort').slice(0, 60), lat: la, lon: lo}; }
 checkUpdate();
+swipeFavs();
 load();
