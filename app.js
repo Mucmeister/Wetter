@@ -1599,9 +1599,11 @@ function dayDetail(d, i){
     </div>
     ${certainty(d)}
     <div class="dsec">Die einzelnen Vorhersagen · 8–20 Uhr</div>
-    <div class="mrow head"><div></div><div class="r">Tief</div><div></div><div>Hoch</div><div class="r">mm</div><div>Anteil</div></div>
+    <div class="mrow head"><div></div><div class="r">Tief</div><div></div><div>Hoch</div><div class="r">mm</div><div></div></div>
     <div class="mrow cons"><div class="n">App-Prognose</div><div class="r">${r0(d.tmin)}°</div>${bar(d.tmin,d.tmax)}<div>${r0(d.tmax)}°</div><div class="r">${fmt1(d.psum)}</div><div></div></div>
-    ${rows}`;
+    <div class="mcap">Anteil an der App-Prognose</div>
+    ${rows}
+    <div class="mnote">Der Anteil gilt für die Temperatur. Beim Niederschlag gewichtet die App die Dienste getrennt danach, wie gut sie hier zuletzt beim Regen lagen.</div>`;
 }
 
 // Stunden als Diagramm: Uhrzeit, Symbol, Temperaturkurve mit Spanne der Ensembles, darunter Niederschlagsbalken (Höhe = Menge)
