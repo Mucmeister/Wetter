@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1897,18 +1897,21 @@ function modelTable(R){
   const g = (bk, id) => { const e = R.W[bk][id]; return e.tw ? (e.tw[0] + e.tw[1])/2 : e.t; };
   const share = (bk, id) => { const tot = R.avail.reduce((s,x)=>s+g(bk, x.id),0); return g(bk, id)/tot; };
   const list = R.avail.slice().sort((a,b)=>share('d1',b.id)-share('d1',a.id));
-  const mx = Math.max(...list.flatMap(m => [share('d1',m.id), share('d4',m.id)]));
-  const cell = (bk, m) => inflCell(share(bk, m.id), mx);
-  const G = 'style="grid-template-columns:minmax(0,1fr) 58px 58px 58px"';
+  // drei Spalten wie die Vorlaufklassen der Gewichtung (0–1, 2–3, ab 4 Tagen; ab Tag 6 gleiche Anteile wie Tag 4–5);
+  // die Tönung zeigt die Größe des Anteils (statt Balken, damit drei Spalten nebeneinander passen)
+  const ks = ['d1', 'd2', 'd4'];
+  const cell = (bk, m) => { const v = share(bk, m.id); return `<div class="r shr" style="--a:${Math.min(0.55, 0.04 + 1.3*v).toFixed(2)}">${Math.round(v*100)} %</div>`; };
+  const G = 'style="grid-template-columns:minmax(0,1fr) 44px 50px 50px 50px"';
   const rows = list.map(m => {
     const err = R.W.d1[m.id]?.src === 'skill' ? R.W.d1[m.id].maeT : null;
     return `<div class="mrow" ${G}>
       <div class="n">${mLabel(m)}</div>
       <div class="r">${err!=null? '±'+fmt1(err)+'°' : '<span class="muted">–</span>'}</div>
-      ${cell('d1', m)}${cell('d4', m)}</div>`;
+      ${ks.map(k => cell(k, m)).join('')}</div>`;
   }).join('');
   return `<div style="padding:4px 16px 0">
-    <div class="mrow head" ${G}><div>Vorhersage</div><div class="r">Fehler</div><div>Anteil<br>1–2 Tage</div><div>Anteil<br>ab Tag 4</div></div>
+    <div class="mrow head mgrp" ${G}><div></div><div></div><div class="g3">Anteil an der App-Prognose</div></div>
+    <div class="mrow head" ${G}><div>Vorhersage</div><div class="r">Fehler</div><div class="r">bis<br>morgen</div><div class="r">in 2–3<br>Tagen</div><div class="r">ab 4<br>Tagen</div></div>
     ${rows}</div>`;
 }
 
