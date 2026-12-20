@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -106,8 +106,19 @@ async function getJSON(url, ms = 15000){
   try{ r = await fetch(url, {signal: ctl.signal}); }
   catch(e){ clearTimeout(tm); throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : (e.message || 'Netzwerkfehler')); }
   clearTimeout(tm);
-  if(!r.ok){ let m=''; try{ m=(await r.json()).reason; }catch(e){} throw new Error(m || ('HTTP '+r.status)); }
+  if(!r.ok){ let m=''; try{ m=(await r.json()).reason; }catch(e){} const err = new Error(m || ('HTTP '+r.status)); err.status = r.status; throw err; }
   return r.json();
+}
+// Wie getJSON, aber ein zweiter Versuch nach kurzer Pause, wenn die Verbindung hing, abbrach oder der Server einen Fehler (5xx) meldete.
+// Kein zweiter Versuch bei 4xx (z. B. 429 „zu viele Abfragen“): das würde nur weitere Abfragen verbrauchen.
+async function getJSONRetry(url, ms1, ms2 = ms1, pause = 1500){
+  try{ return await getJSON(url, ms1); }
+  catch(e){
+    if(e.status && e.status < 500) throw e;
+    if(typeof navigator !== 'undefined' && navigator.onLine === false) throw e;
+    await new Promise(r => setTimeout(r, pause));
+    return getJSON(url, ms2);
+  }
 }
 
 /* ============ Antwort-Parser: Variablen pro Modell zerlegen ============ */
@@ -250,7 +261,8 @@ async function loadAll2(lat, lon, force){
   // Die Ensemble-Abfrage (Spannen, Regenwahrscheinlichkeit) ist manchmal sehr langsam (gemessen bis 15 s).
   // Die Seite wartet darauf höchstens 2,5 s länger als auf die Vorhersage und zeichnet nach, sobald sie da ist.
   const ensP = getJSON(u.ens, 30000);
-  const [fc] = await Promise.allSettled([getJSON(u.fc, 30000)]);
+  ensP.catch(() => {});   // Fehler werden unten ausgewertet; so gilt eine frühe Absage nicht als unbehandelt
+  const [fc] = await Promise.allSettled([getJSONRetry(u.fc, 12000, 20000)]);
   const ensQ = ensP.then(v => ({status:'fulfilled', value:v}), e => ({status:'rejected', reason:e}));
   const ens = await Promise.race([ensQ, new Promise(r => setTimeout(() => r(null), 2500))]) || {status:'late'};
   if(fc.status!=='fulfilled'){
@@ -268,7 +280,9 @@ async function loadAll2(lat, lon, force){
   let statsP = null;
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
-    statsP = computeAllStats(lat, lon, fc.value.utc_offset_seconds, fc.value.timezone)
+    // Scheitert die Rechnung (z. B. Archiv-Abfrage hängt), nach 20 s ein zweiter Versuch – sonst fehlte bis zum nächsten Laden die Ortskorrektur
+    const run = () => computeAllStats(lat, lon, fc.value.utc_offset_seconds, fc.value.timezone);
+    statsP = run().catch(e => { if(e && e.status && e.status < 500) throw e; return new Promise(r => setTimeout(r, 20000)).then(run); })
       .then(N => { N.t = N.obsErr ? Date.now() - (STATS_MIN - 10)*60e3 : Date.now(); N.v = STATS_VER; store.set(skey, N); return N; })   // ohne Messwerte wegen Fehler: nach 10 Min. neu
       .catch(() => null);
     if(S && statsOld(S)) S = null;
@@ -589,7 +603,7 @@ function extBlend(X, ext){
 
 async function computeAllStats(lat, lon, offSec, tz){
   const u = urls(lat, lon), offH = Math.round(offSec/3600);
-  const [prev, el] = await Promise.all([getJSON(u.prev, 30000), getJSON(u.elev).catch(() => null)]);
+  const [prev, el] = await Promise.all([getJSONRetry(u.prev, 30000), getJSONRetry(u.elev, 15000).catch(() => null)]);
   const e = el && el.elevation ? el.elevation.filter(v => v!=null) : null;
   const elev = e && e.length ? e[0] : null;
   const sd = e && e.length > 3 ? Math.sqrt(mean(e.map(v => (v - mean(e))**2))) : 0;
@@ -2265,7 +2279,7 @@ function errText(e){
   const m = String((e && e.message) || e || '');
   if(/limit exceeded|too many requests|429/i.test(m)) return 'Der Wetterdienst (Open-Meteo) hat gerade zu viele Abfragen erhalten. Bitte in einigen Minuten erneut versuchen.';
   if(/failed to fetch|networkerror|load failed|network/i.test(m) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'Keine Verbindung zum Wetterdienst. Bitte Internetverbindung prüfen.';
-  if(/timeout|abort/i.test(m)) return 'Der Wetterdienst antwortet gerade nicht. Bitte gleich erneut versuchen.';
+  if(/timeout|abort|zeitüberschreitung/i.test(m)) return 'Der Wetterdienst antwortet gerade nicht. Bitte gleich erneut versuchen.';
   return 'Daten konnten nicht geladen werden (' + m.slice(0, 120) + ').';
 }
 async function load(force){
