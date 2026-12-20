@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -132,13 +132,16 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-20.2';
+const STATS_VER = '2026-12-20.3';
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
-const PAST_DAYS = 46;           // so weit zurück werden alte Vorhersagen geholt
+const PAST_DAYS = 50;           // so weit zurück werden alte Vorhersagen geholt (20 Tage Vorlauf + 30 Tage Bilanz)
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
-const TRACK_DAYS = 14;          // Trefferbilanz: letzte 14 Tage
+// Trefferbilanz: letzte 30 Tage. Rückrechnung 23 Orte × 92 Tage: Eine 14-Tage-Bilanz „App gegenüber einfachem Mittel“ schwankt
+// zufällig um ±11 Prozentpunkte und zeigt in 24 % der Fälle das falsche Vorzeichen, bei 30 Tagen ±5 Punkte und 14 %.
+// Für die Wahl der Korrekturstärke war die Fensterlänge gleichgültig (7–26 Tage, mit App-Code an 25 Orten: alle innerhalb ±0,5 %).
+const TRACK_DAYS = 30;
 const HIST_DAYS = 7;           // Rückblick: letzte 7 Tage
-const STAND_DAYS = 14;         // Bilanz im Rückblick: letzte 14 Tage
+const STAND_DAYS = 30;         // Bilanz im Rückblick: letzte 30 Tage (wie Trefferbilanz)
 const LMU = {lat:48.1481, lon:11.5733, radiusKm:12};   // Innenstadt-Station Theresienstraße
 
 const km = (a,b,c,d) => { const r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return Math.sqrt(x*x+y*y)*6371; };
@@ -497,7 +500,7 @@ const mixW = (st, cur) => { const t = cur.reduce((a,c)=>a+c,0) || 1; return st.m
 const wT = (w, h) => w.tw ? w.tw[isDayH(h) ? 1 : 0] : w.t;       // Temperaturgewicht zur Tageszeit
 // Gewichte für die Vorhersage vom Vortag, nur mit Wissen bis s0 (für Trefferbilanz und Rückblick)
 // Ortskorrektur abschwächen (a = 0…1). Nach einem Wetterumschwung kann die aus 30 Tagen gelernte Korrektur
-// in die falsche Richtung ziehen; die Stärke wird deshalb je Ort danach gewählt, wie gut sie in den letzten 14 Tagen half.
+// in die falsche Richtung ziehen; die Stärke wird deshalb je Ort danach gewählt, wie gut sie in den letzten 30 Tagen half.
 // Rückrechnung 21 Orte, 18.10.–13.12.: Fehler 1 Tag 0,978 → 0,965°, 3 Tage 1,165 → 1,156°; 14-Tage-Bilanzen mit
 // App > 15 % schlechter als der Durchschnitt 3,6 % → 1,4 %, schlimmster Fall 67 % → 24 % schlechter.
 const ALPHAS = [0, 0.25, 0.5, 0.75, 1];
@@ -654,7 +657,7 @@ async function computeAllStats(lat, lon, offSec, tz){
         for(const [id,v] of full){ (rain.per[id] ||= 0); if((v[0] >= 0.5) === wetO) rain.per[id]++; }
       }
     }
-    // Ortsabhängig: Die neue Mischung wird nur verwendet, wenn sie hier in den letzten 14 Tagen nicht schlechter war
+    // Ortsabhängig: Die neue Mischung wird nur verwendet, wenn sie hier in den letzten 30 Tagen nicht schlechter war
     useStack = !(acc.old[1] && acc.old[0] < acc.ours[0]);
     if(!useStack){ for(const k of ['d1','d2','d4','d6']) for(const id in W[k]) delete W[k][id].tw; acc.ours = acc.old; if(station) longMix(W); }
     // Stärke der Ortskorrektur: für heute aus allen Tagen der Bilanz; für die Bilanz selbst je Tag nur aus den Tagen davor
@@ -736,7 +739,7 @@ async function computeAllStats(lat, lon, offSec, tz){
       out.push({d: D.lday[s0], obsH, obsP, ourH, ourP, o: {...o, rain: rsum(obsP)}, f: {...f, rain: rsum(ourP)}, models});
     }
     if(out.length){
-      // Bilanz: mittlere Abweichung bei Hoch + Tief über die letzten 14 Tage, App-Prognose gegenüber den Modellen
+      // Bilanz: mittlere Abweichung bei Hoch + Tief über die letzten 30 Tage, App-Prognose gegenüber den Modellen
       // je Tag Platz nach derselben Regel wie in der Tagesansicht (Hoch/Tief, bei Gleichstand Niederschlag), dann Durchschnitt
       const placeOf = (d, v) => { const cmp = histCmp(d.o), pool = [d.f, ...d.models]; return 1 + pool.filter(x => cmp(x, v) < 0).length; };
       const sc = (get) => { const e = out.map(d => { const v = get(d); return v ? placeOf(d, v) : null; }).filter(x => x != null);
@@ -1644,9 +1647,13 @@ function cloudRows(hours, cw){
   // durchgehendes Band wie bei meteoblue: je kräftiger das Grau, desto bewölkter
   const col = `<div class="hcl cband"><span class="rl"><em>Bewölkung</em></span>${hours.map(h => { const v = h.cloud == null ? 0 : h.cloud/100;
     return `<i style="width:${cw}px"><b style="opacity:${(0.06 + 0.94*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
-  // Sonne, die nur bei Auflösung des Hochnebels käme: gestrichelt statt gefüllt
-  const sun = `<div class="hwl"><span class="rl"><em>Sonne</em></span></div><div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
-    return `<i style="width:${cw}px"><b class="${maybe ? 'mb' : ''}" style="opacity:${(v < 0.05 ? 0 : maybe ? 0.9 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
+  // Sonne je Stunde: tagsüber eine blasse Spur (so ist auch „keine Sonne“ sichtbar), gelbe Füllung = Anteil der Stunde mit Sonne;
+  // Sonne, die nur bei Auflösung des Hochnebels käme: gestrichelt statt gefüllt. Nachts keine Spur.
+  const tot = hours.reduce((a, h) => a + (h.sun || 0), 0)/3600;
+  const cap = tot < 0.1 ? 'Sonne · keine erwartet' : 'Sonne · gelb: Anteil der Stunde mit Sonne';
+  const sun = `<div class="hwl"><span class="rl"><em>${cap}</em></span></div><div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : Math.min(1, h.sun/3600), maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
+    if(!h.isDay && v < 0.05) return `<i style="width:${cw}px"></i>`;
+    return `<i style="width:${cw}px"><span class="trk"><b class="${maybe ? 'mb' : ''}" style="width:${v < 0.05 ? 0 : Math.max(18, Math.round(v*100))}%"></b></span></i>`; }).join('')}</div>`;
   return `<div class="hclouds">${sun}</div>`;
 }
 
@@ -1841,7 +1848,7 @@ function trackBlock(R){
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
     html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. Das wird ausgeglichen, getrennt nach Tageszeit und Wetterlage (klare, windstille Stunden extra).</p>`;
   if(S.alpha != null && S.alpha < 1)
-    html += `<p><b>Ortskorrektur abgeschwächt:</b> In den letzten zwei Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
+    html += `<p><b>Ortskorrektur abgeschwächt:</b> In den letzten Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
       html += `<p><b>Wind:</b> Wind und Böen werden an die Messungen der Station angepasst (zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}).</p>`;
   if(S.rainK && Math.abs(1 - S.rainK) >= 0.15)
@@ -2439,6 +2446,7 @@ function makeDemo(){
     hourly['pressure_msl_'+m.id] = time.map((t,i)=> +(1012 + 6*Math.sin(i/30)).toFixed(1));
     hourly['relative_humidity_2m_'+m.id] = time.map(()=> Math.round(70+rnd()*25));
     hourly['is_day_'+m.id] = time.map(t=> { const h=+t.slice(11,13); return h>=7&&h<17?1:0; });
+    hourly['sunshine_duration_'+m.id] = time.map((t,i)=> { const h=+t.slice(11,13), d=Math.floor(i/24); return h>=8&&h<16&&d!==1 ? Math.round(3600*Math.max(0, 1-hourly['cloud_cover_'+m.id][i]/100)) : 0; });
     daily['sunrise_'+m.id] = daily.time.map(d=>d+'T07:32'); daily['sunset_'+m.id] = daily.time.map(d=>d+'T16:31');
   });
   const ens = {time}, eh = {time};
