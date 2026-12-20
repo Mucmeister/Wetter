@@ -19,16 +19,16 @@
     if(amt && /trocken \(8–20/.test(dtx)) add(lab, `Zeile ${amt.innerText}, Detail trocken`);
     const tf = dtx.match(/Temperatur\s+(-?\d+)° bis (-?\d+)°/);
     if(tf && (+tf[1] > mn || +tf[2] < mx)) add(lab, `ganzer Tag ${tf[1]}–${tf[2]}° enger als 8–20 Uhr ${mn}–${mx}°`);
-    const hw = dtx.match(/Höchstwert wahrscheinlich (-?\d+)° bis (-?\d+)°, Tiefstwert (-?\d+)° bis (-?\d+)°/);
+    const hw = dtx.match(/Höchstwert\s+wahrscheinlich (-?\d+)° bis (-?\d+)°\s+Tiefstwert\s+wahrscheinlich (-?\d+)° bis (-?\d+)°/);
     if(hw && (+hw[1] > +hw[2] || +hw[3] > +hw[4])) add(lab, 'Spanne verkehrt: ' + hw[0]);
-    const un = dtx.match(/(\d+) von (\d+) Modellen erwarten[^.]*?\), (\d+) (?:bleibt|bleiben) trocken(?:, (\d+) erwarte)?/);
+    const un = dtx.match(/(\d+) von (\d+) (?:Modellen|Vorhersagen) erwarten[^.]*?\), (\d+) (?:bleibt|bleiben) trocken(?:, (\d+) erwarte)?/);
     if(un && +un[1] + +un[3] + +(un[4]||0) !== +un[2]) add(lab, 'Zählung geht nicht auf: ' + un[0]);
     const sh = [...det.querySelectorAll('.mrow:not(.head):not(.cons) .infl span')].map(x => num(x.innerText));
     if(sh.length){ const s = sh.reduce((a,b)=>a+b,0); if(Math.abs(s - 100) > 3) add(lab, `Anteile ergeben ${s} %`); }
     if(['snow','snowshower','snowshowernight','sleet'].includes(d.cond.k) && /\bRegen\b/.test(dtx)) add(lab, 'Schnee-Tag, aber „Regen“ im Detail');
     const us = row.querySelector('.unsure'), badge = [...det.querySelectorAll('.sure')].find(x => x.innerText.startsWith('Temperatur'));
     if(us && (!badge || !badge.innerText.endsWith(us.innerText))) add(lab, `Zeile „${us.innerText}“, Detail „${badge ? badge.innerText : '–'}“`);
-    const pp = row.querySelector('.pp').innerText.match(/(\d+)%/); if(pp && (+pp[1] < 0 || +pp[1] > 100)) add(lab, 'Prozent ' + pp[1]);
+    const ppEl = row.querySelector('.pp'), pp = ppEl && ppEl.innerText.match(/(\d+)%/); if(pp && (+pp[1] < 0 || +pp[1] > 100)) add(lab, 'Prozent ' + pp[1]);
   });
   // Stunden: nachts keine Sonne
   R.hourly.forEach(h => { const k = hourCond(h).k; if(!h.isDay && ['sun','mostlysun','partly','showers','snowshower'].includes(k)) add('Stunde ' + h.t.slice(5,13), 'Sonnensymbol nachts (' + k + ')'); });
