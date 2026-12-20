@@ -30,7 +30,13 @@ const WN = ENSEMBLES[0];
 // DWD MOSMIX: vom DWD statistisch an die Messstation angepasste Vorhersage (MOS). Solange es keine Prüfdaten gibt,
 // zählt sie wie ein durchschnittliches Modell (wie WeatherNext); mehr Gewicht erst, wenn das Archiv zeigt, dass sie besser trifft.
 const MOS = {id:'dwd_mosmix', name:'DWD MOSMIX', by:'DWD (MOS)', ki:false, prior:1, mos:true};
-const MOS_SHARE = {d1:0.11, d2:0.11, d4:0.11, d6:0.10};
+// Anteil für die Temperatur. Nachprüfung MOSMIX-Archiv 22.11.–20.12.2026 (22 Orte, je ~640 Stunden, ehrlich: Ortskorrektur der Modelle
+// nur aus der Zeit davor): Fehler Tag 1 bei 10 % → 20 % MOSMIX 1,118° → 1,096°, besser an 17 von 22 Orten, nirgends mehr als 2 % schlechter
+// (größter Gewinn in Alpen und Voralpen); Tag 2–3 ebenso (1,241° → 1,220°, 17 von 22). Mehr als 20 % half im Mittel weiter,
+// verschlechterte aber Berlin, Greven, Hamburg und Braunschweig → 20 %. Ab Tag 4 keine Prüfdaten, bleibt 11 %.
+const MOS_SHARE = {d1:0.20, d2:0.20, d4:0.11, d6:0.10};
+// Für den Niederschlag ist MOSMIX nicht geprüft: dort bleibt der bisherige Anteil
+const MOS_SHARE_P = {d1:0.11, d2:0.11, d4:0.11, d6:0.10};
 // Rechnet MOSMIX für genau die Station, an der wir messen, verdient es bis Tag 3 deutlich mehr Gewicht.
 // Rückrechnung MOSMIX-Archiv 23.11.–03.12.2026, 7 Orte mit gleicher Station (68 Ort-Tage): Fehler Tag 1 1,17° → 1,11°,
 // Tag 2 1,26° → 1,19°, Tag 3 unverändert; ab Tag 4 bleibt es bei 11 %. Bei anderer Station (6 Orte inkl. LMU) brachte mehr MOSMIX nichts.
@@ -67,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -126,7 +132,7 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-12.3';
+const STATS_VER = '2026-12-20.2';
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 const PAST_DAYS = 46;           // so weit zurück werden alte Vorhersagen geholt
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
@@ -417,7 +423,10 @@ function statsWindow(D, i0, i1, withBias, only){
 // Getrennt für Tag (9–18 Uhr) und Nacht, weil Modelle nachts (Kaltluft, Nebel) ganz anders abschneiden als tagsüber.
 // Rückrechnung an 9 Stationen über 60 Tage: Fehler 0,98° → 0,93° gegenüber den bisherigen Gewichten (Tage 1–4).
 const isDayH = h => h >= 9 && h <= 18;
-const WN_SHARE = 0.12;            // WeatherNext hat keine Archivdaten: fester Anteil
+// WeatherNext hat keine Archivdaten bei Open-Meteo: fester Anteil. Nachprüfung mit dem eigenen Archiv (Ensemble-Median Hoch/Tief,
+// 22.11.–20.12.2026, 23 Orte, 574 Tage, Vorlauf 1 Tag, ohne Korrektur): Fehler Höchstwert 1,22° (zweitbester nach DWD ICON 1,16°,
+// Mittel der 7 übrigen 1,30°), Tiefstwert 1,26° (bester; Mittel 1,29°) → etwas mehr als ein durchschnittlicher Anteil: 12 % → 15 %.
+const WN_SHARE = 0.15;
 const STACK_A = 0.75;             // 75 % optimale Mischung, 25 % bisherige Gewichte: robuster (Rückrechnung inkl. LMU-Station)
 // Ab Tag 6 gibt es keine Prüfdaten. Dann zählt, wer in Deutschland langfristig am besten abschneidet:
 // ECMWF AIFS (eigene Rückrechnung 1–5 Tage: bestes Modell, Vorsprung wächst mit dem Vorlauf; ECMWF: 5–15 % geringere Fehler als IFS),
@@ -538,9 +547,9 @@ function weightsFrom(S, hilly){
                   bias: b4 ? b4.map(v => v*0.7) : e.bias, bias2: W.d4[m.id]?.bias2 ? W.d4[m.id].bias2.map(a => a.map(v => v*0.7)) : null};
   }
   for(const b of BUCKETS){
-    const sh = MOS_SHARE[b.k], others = ALL_MODELS.filter(m => !m.mos);
+    const sh = MOS_SHARE[b.k], shP = MOS_SHARE_P[b.k], others = ALL_MODELS.filter(m => !m.mos);
     const st = others.reduce((a,m) => a + W[b.k][m.id].t, 0), sp = others.reduce((a,m) => a + W[b.k][m.id].p, 0);
-    W[b.k][MOS.id] = {t: st*sh/(1-sh), p: sp*sh/(1-sh), src:'mos', bias: new Array(BINS).fill(0)};
+    W[b.k][MOS.id] = {t: st*sh/(1-sh), p: sp*shP/(1-shP), src:'mos', bias: new Array(BINS).fill(0)};
   }
   return W;
 }
