@@ -8,7 +8,7 @@ const FT = "const fT = clamp(Math.pow(mT/Math.max(s.maeT,0.15), 2), 0.35, 2.5);"
 const FP = "clamp(Math.pow(Math.max(mP,0.3)/Math.max(s.maeP,0.3), 2), 0.35, 2.5)";
 const FL = "Wl[m.id] = m.prior * clamp(Math.pow(md/Math.max(e,0.15), 2), 0.35, 2.5);";
 const SA = "const STACK_A = 0.75;";
-const TD = ["const TRACK_DAYS = 14;", "const TRACK_DAYS = 26;"];
+const TD = ["const TRACK_DAYS = 30;", "const TRACK_DAYS = 30;"];   // Bilanzlänge für Varianten (hier: wie in der App)
 const C3 = [[FT, "const fT = clamp(Math.pow(mT/Math.max(s.maeT,0.15), 3), 0.05, 20);"], [FL, "Wl[m.id] = m.prior * clamp(Math.pow(md/Math.max(e,0.15), 3), 0.05, 20);"]];
 const S1 = [[SA, "const STACK_A = 1;"]];
 const A0 = [["const bestAlpha = (recs, key) => { if(recs.length < 7) return 1;", "const bestAlpha = (recs, key) => { return 0;"]];
