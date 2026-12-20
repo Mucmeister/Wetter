@@ -67,7 +67,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-14.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-20.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1371,8 +1371,8 @@ function render(place, R){
   <div class="grid">
     <div class="card tap" data-p="pWind"><h3>Wind<i class="chev">›</i></h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
     <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
-    <div class="card xpanel gfull" id="pWind"><h3>Wind · nächste 36 Stunden</h3><div class="dcap">Pfeil: wohin der Wind weht</div>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
-    <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? Math.round(c.pres) : '–'} <span style="font-size:16px">hPa</span></div><div class="s">${presTxt(R)}</div></div></div>
+    <div class="card xpanel gfull" id="pWind"><h3>Wind · nächste 36 Stunden</h3>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
+    <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? `${Math.round(c.pres)} <span style="font-size:16px">hPa</span>` : '–'}</div><div class="s">${presTxt(R)}</div></div></div>
     ${AQN ? aqTile(AQN) + aqPanel(AQN) : ''}
   </div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
@@ -1613,18 +1613,22 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, c
     const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
     return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
-    return `<div class="hc ${out[j] ? 'out' : ''}" style="width:${cw}px"><div class="t">${j === 0 && first ? first : String(hh).padStart(2,'0')}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
+    // „17 Uhr“ statt „17“; um Mitternacht (nicht am Anfang) der neue Wochentag, damit der Tageswechsel erkennbar ist
+    const newDay = j > 0 && hh === 0, lab = j === 0 && first ? first : newDay ? WD[new Date(h.t.slice(0,10) + 'T12:00Z').getUTCDay()] : `${hh}<small>Uhr</small>`;
+    return `<div class="hc ${out[j] ? 'out' : ''}${newDay ? ' nd' : ''}" style="width:${cw}px"><div class="t">${lab}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
   return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
     ${temp ? '' : '<!--'}<svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
       <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>${temp ? '' : '-->'}
-    ${rain && bars ? `<div class="hwl hrl"><span class="rl"><em>Niederschlag mm</em></span></div><svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}
+    ${rain && bars ? `<div class="hwl hrl"><span class="rl"><em>Niederschlag in mm</em></span></div><svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}
     ${wind ? windRow(hours, cw) : ''}${clouds ? cloudRows(hours, cw) : ''}</div></div>`;
 }
 
 // Windzeile: Pfeil (wohin der Wind weht), Mittelwind, darunter Böen – kräftige Böen hervorgehoben
 function windRow(hours, cw){
-  return `<div class="hwl"><span class="rl"><em>Wind km/h · darunter Böen</em></span></div><div class="hwind">${hours.map(h => { const w = h.wind, g = h.gust;
-    return `<div class="wc" style="width:${cw}px">${h.wdir != null && w >= 2 ? windArrow(h.wdir) : '<i class="calm">·</i>'}<b>${r0(w)}</b><span class="${g >= 60 ? 'g3' : g >= 45 ? 'g2' : ''}">${r0(g)}</span></div>`; }).join('')}</div>`;
+  return `<div class="hwl"><span class="rl"><em>Wind in km/h · Pfeil zeigt, wohin er weht</em></span></div><div class="hwind">${hours.map(h => { const w = h.wind;
+    return `<div class="wc" style="width:${cw}px">${h.wdir != null && w >= 2 ? windArrow(h.wdir) : '<i class="calm">·</i>'}<b>${r0(w)}</b></div>`; }).join('')}</div>
+    <div class="hwl"><span class="rl"><em>Böen in km/h</em></span></div><div class="hwind hgust">${hours.map(h => { const g = h.gust;
+    return `<div class="wc" style="width:${cw}px"><span class="${g >= 60 ? 'g3' : g >= 45 ? 'g2' : ''}">${r0(g)}</span></div>`; }).join('')}</div>`;
 }
 // Sonne je Stunde (Bewölkung zeigen die Symbole; ein eigenes Wolkenband widersprach oft der Sonnenzeile)
 function cloudRows(hours, cw){
@@ -1632,7 +1636,7 @@ function cloudRows(hours, cw){
   const col = `<div class="hcl cband"><span class="rl"><em>Bewölkung</em></span>${hours.map(h => { const v = h.cloud == null ? 0 : h.cloud/100;
     return `<i style="width:${cw}px"><b style="opacity:${(0.06 + 0.94*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
   // Sonne, die nur bei Auflösung des Hochnebels käme: gestrichelt statt gefüllt
-  const sun = `<div class="hcl sunr"><span class="rl"><em>Sonne</em></span>${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
+  const sun = `<div class="hwl"><span class="rl"><em>Sonne</em></span></div><div class="hcl sunr">${hours.map(h => { const v = h.sun == null ? 0 : h.sun/3600, maybe = h.stratus && h.cloudModel != null && !h.sunMeasured;
     return `<i style="width:${cw}px"><b class="${maybe ? 'mb' : ''}" style="opacity:${(v < 0.05 ? 0 : maybe ? 0.9 : 0.25 + 0.75*v).toFixed(2)}"></b></i>`; }).join('')}</div>`;
   return `<div class="hclouds">${sun}</div>`;
 }
@@ -1775,14 +1779,16 @@ const sureOf = d => d.range ? SURE.find(x => Math.max(d.range.width, d.range.lo[
 const PSURE = [[0.9,'vgood','sehr sicher'], [0.8,'good','sicher'], [0.65,'mid','etwas unsicher'], [0,'bad','unsicher']];
 const psureOf = d => { const p = Math.round(d.pprob*10)/10, a = Math.max(p, 1 - p); return PSURE.find(x => a >= x[0]).slice(1); };
 function certainty(d){
-  const parts = [], badges = [];
+  const rows = [], badges = [];
   if(d.range){ const c = sureOf(d); badges.push(`<span class="sure ${c[0]}">Temperatur ${c[1]}</span>`); }
   // Beim Niederschlag sagen, worauf sich die Sicherheit bezieht: trocken oder Niederschlag
   if(d.pprob != null){ const c = psureOf(d), p = Math.round(d.pprob*10)/10, what = c[0] === 'bad' ? 'Niederschlag' : p < 0.5 ? 'Trocken' : 'Niederschlag';
     badges.push(`<span class="sure ${c[0]}">${what} ${c[1]}</span>`); }
-  if(badges.length) parts.push(`<div class="dline sures">${badges.join('')}</div>`);
+  // Spanne „a° bis b°“, bei gleichen Werten „etwa a°“
+  const span = (a, b) => r0(a) === r0(b) ? `etwa ${r0(a)}°` : `${r0(a)}° bis ${r0(b)}°`;
   if(d.range){
-    parts.push(`<div class="dline">Höchstwert wahrscheinlich ${r0(d.range.hi[0])}° bis ${r0(d.range.hi[1])}°, Tiefstwert ${r0(d.range.lo[0])}° bis ${r0(d.range.lo[1])}° <span>(8–20 Uhr)</span></div>`);
+    rows.push(['Höchstwert', `wahrscheinlich ${span(d.range.hi[0], d.range.hi[1])}`]);
+    rows.push(['Tiefstwert', `wahrscheinlich ${span(d.range.lo[0], d.range.lo[1])}`]);
   }
   const wet = d.byModel.filter(x => x.psum != null && x.psum >= 1), dry = d.byModel.filter(x => x.psum != null && x.psum < 0.2);
   const names = a => a.map(x => x.m.name).join(', ');
@@ -1790,16 +1796,21 @@ function certainty(d){
   const few = d.byModel.length - wet.length - dry.length;   // dazwischen: nur wenig (0,2–1 mm)
   const n = d.byModel.length, mm1 = a => a.length === 1 ? `erwartet ${fmt1(a[0].psum)} mm` : 'erwarten mindestens 1 mm';
   // nur ein oder zwei Ausreißer: so sagen, statt „uneinig“
-  if(wet.length && dry.length && wet.length <= 2 && dry.length >= 3*wet.length) rain = `Fast alle Vorhersagen bleiben trocken, nur ${names(wet)} ${mm1(wet)}.`;
-  else if(wet.length && dry.length && dry.length <= 2 && wet.length >= 3*dry.length) rain = `Fast alle Vorhersagen erwarten Niederschlag, nur ${names(dry)} ${dry.length === 1 ? 'bleibt' : 'bleiben'} trocken.`;
-  else if(wet.length && dry.length) rain = `Uneinig beim Niederschlag: ${wet.length} von ${n} Vorhersagen erwarten mindestens 1 mm (${names(wet)}), ${dry.length} ${dry.length === 1 ? 'bleibt' : 'bleiben'} trocken${few ? `, ${few} ${few === 1 ? 'erwartet' : 'erwarten'} nur wenig` : ''}.`;
-  else if(wet.length === n) rain = 'Alle Vorhersagen erwarten Niederschlag.';
-  else if(dry.length === n) rain = 'Alle Vorhersagen bleiben trocken.';
-  if(rain) parts.push(`<div class="dline">${rain}</div>`);
+  if(wet.length && dry.length && wet.length <= 2 && dry.length >= 3*wet.length) rain = `Fast alle bleiben trocken, nur ${names(wet)} ${mm1(wet)}`;
+  else if(wet.length && dry.length && dry.length <= 2 && wet.length >= 3*dry.length) rain = `Fast alle erwarten Niederschlag, nur ${names(dry)} ${dry.length === 1 ? 'bleibt' : 'bleiben'} trocken`;
+  else if(wet.length && dry.length) rain = `Uneinig: ${wet.length} von ${n} Vorhersagen erwarten mindestens 1 mm <span>(${names(wet)})</span>, ${dry.length} ${dry.length === 1 ? 'bleibt' : 'bleiben'} trocken${few ? `, ${few} ${few === 1 ? 'erwartet' : 'erwarten'} nur wenig` : ''}`;
+  else if(wet.length === n) rain = 'Alle Vorhersagen erwarten Niederschlag';
+  else if(dry.length === n) rain = 'Alle Vorhersagen bleiben trocken';
+  if(rain) rows.push(['Niederschlag', rain]);
   const s = d.byModel.slice().sort((a,b)=>a.tmax-b.tmax);
-  if(s.length > 2 && s[s.length-1].tmax - s[0].tmax >= 2)
-    parts.push(`<div class="dline">Höchstwert je nach Vorhersage ${r0(s[0].tmax)}° <span>(${s[0].m.name})</span> bis ${r0(s[s.length-1].tmax)}° <span>(${s[s.length-1].m.name})</span>${s.length >= 5 && r0(s[s.length-2].tmax) - r0(s[1].tmax) < r0(s[s.length-1].tmax) - r0(s[0].tmax) ? `, die meisten ${r0(s[1].tmax) === r0(s[s.length-2].tmax) ? `${r0(s[1].tmax)}°` : `${r0(s[1].tmax)}° bis ${r0(s[s.length-2].tmax)}°`}` : ''}.</div>`);
-  return parts.length ? `<div class="dsec">Wie sicher ist die Vorhersage für diesen Tag?</div>${parts.join('')}` : '';
+  if(s.length > 2 && s[s.length-1].tmax - s[0].tmax >= 2){
+    const most = s.length >= 5 && r0(s[s.length-2].tmax) - r0(s[1].tmax) < r0(s[s.length-1].tmax) - r0(s[0].tmax);
+    rows.push(['Je Dienst', `Höchstwert ${r0(s[0].tmax)}° <span>(${s[0].m.name})</span> bis ${r0(s[s.length-1].tmax)}° <span>(${s[s.length-1].m.name})</span>${most ? `, die meisten ${span(s[1].tmax, s[s.length-2].tmax).replace('etwa ', '')}` : ''}`]);
+  }
+  if(!badges.length && !rows.length) return '';
+  return `<div class="dsec">Wie sicher ist die Vorhersage? <span class="dsub">8–20 Uhr</span></div>
+    ${badges.length ? `<div class="dline sures">${badges.join('')}</div>` : ''}
+    ${rows.length ? `<div class="kv cert">${rows.map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('')}</div>` : ''}`;
 }
 
 // Eine Zeile, die auch eingeklappt sichtbar bleibt
@@ -2415,6 +2426,8 @@ function makeDemo(){
     hourly['weather_code_'+m.id] = hourly['precipitation_'+m.id].map(v=> v>0.1? 61 : 2);
     hourly['wind_speed_10m_'+m.id] = time.map(()=> +(8+rnd()*10).toFixed(0));
     hourly['wind_gusts_10m_'+m.id] = time.map(()=> +(18+rnd()*20).toFixed(0));
+    hourly['wind_direction_10m_'+m.id] = time.map((t,i)=> (200 + i*7) % 360);
+    hourly['pressure_msl_'+m.id] = time.map((t,i)=> +(1012 + 6*Math.sin(i/30)).toFixed(1));
     hourly['relative_humidity_2m_'+m.id] = time.map(()=> Math.round(70+rnd()*25));
     hourly['is_day_'+m.id] = time.map(t=> { const h=+t.slice(11,13); return h>=7&&h<17?1:0; });
     daily['sunrise_'+m.id] = daily.time.map(d=>d+'T07:32'); daily['sunset_'+m.id] = daily.time.map(d=>d+'T16:31');

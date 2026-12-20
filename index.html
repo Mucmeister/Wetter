@@ -118,6 +118,11 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .kv{display:grid;grid-template-columns:96px 1fr;gap:3px 8px;font-size:14px;line-height:1.4;margin-top:12px}
 .kv > div:nth-child(odd){color:var(--fg3)}
 .kv span{color:var(--fg2)}
+.kv.cert{margin-top:8px;gap:6px 0}
+.kv.cert > div:nth-child(odd){padding-right:10px}
+.kv.cert > div{padding-bottom:6px;border-bottom:1px solid rgba(243,238,228,.07)}
+.kv.cert > div:nth-last-child(-n+2){border-bottom:0;padding-bottom:0}
+.dsec .dsub{text-transform:none;letter-spacing:0;font-weight:500;margin-left:4px;opacity:.8}
 .detail .hours{padding:6px 0 4px;margin:0 -6px}
 .detail .hr{flex:0 0 46px}
 .detail .hr svg{width:26px;height:26px}
@@ -272,7 +277,10 @@ body{--fg:#f3eee4;--fg2:rgba(243,238,228,.78);--fg3:#c0b6a5;--card:rgba(255,255,
 .hin{position:relative;padding:0 6px;box-sizing:content-box}
 .hheads{display:flex}
 .hc{text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px;flex:none}
-.hc .t{font-size:14px;font-weight:600}
+.hc .t{font-size:14px;font-weight:600;white-space:nowrap}
+.hc .t small{font-size:10.5px;font-weight:500;color:var(--fg2);margin-left:2px}
+.hc.nd .t{color:#d9b26f}
+.hc.nd{box-shadow:inset 1px 0 0 rgba(243,238,228,.16)}
 .hc svg{width:var(--ic);height:var(--ic)}
 .hc.out{opacity:.6}
 .hchart svg.htemp,.hchart svg.hrain{display:block;overflow:visible}
@@ -350,9 +358,10 @@ html{background:#11171c}
 .trow .tb i{background:rgba(243,238,228,.38)} .trow.us .tb i{background:#7ed6a0}
 
 /* Zusatzzeilen im Stundendiagramm: Wind, Wolkenschichten, Sonne */
-.hwl{display:flex;height:12px;margin-top:8px}
+.hwl{display:flex;height:13px;margin-top:12px}
 .hwl.hrl{margin-top:4px;margin-bottom:2px}
-.hwind{display:flex;margin-top:6px}
+.hwind{display:flex;margin-top:5px}
+.hwind.hgust{margin-top:3px}
 .hwind .wc{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;font-size:13px}
 .hwind .wc .warr{width:16px;height:16px;margin:0 0 2px;color:var(--fg2)}
 .hwind .wc .calm{font-style:normal;height:18px;color:var(--fg3)}
@@ -375,10 +384,11 @@ html{background:#11171c}
 .hcl.cband i:first-of-type b{border-radius:4px 0 0 4px}
 .hcl.cband i:last-child b{border-radius:0 4px 4px 0}
 .hcl.sunr{height:9px;margin-top:5px}
+.hclouds .hwl{margin-top:4px}
 .hcl.sunr i b{background:#ffd23f;border-radius:5px}
 .hcl.sunr i b.mb{background:transparent;border:1.5px dashed #ffd23f;box-sizing:border-box}
 .hcl .rl,.hcl5 .rl,.hwl .rl{position:sticky;left:0;width:0;overflow:visible;z-index:2;flex:none}
-.hcl .rl em,.hcl5 .rl em,.hwl .rl em{font-style:normal;font-size:10.5px;font-weight:600;line-height:11px;color:var(--fg);background:rgba(17,23,28,.72);padding:0 4px;border-radius:3px;white-space:nowrap;display:inline-block}
+.hcl .rl em,.hcl5 .rl em,.hwl .rl em{font-style:normal;font-size:11px;font-weight:600;line-height:13px;color:var(--fg2);padding:0 2px;white-space:nowrap;display:inline-block}
 .card.tap{cursor:pointer}
 .card.tap h3 .chev{font-style:normal;margin-left:auto;font-size:16px;line-height:1;color:var(--fg3);transition:transform .2s}
 .card.tap.on h3 .chev{transform:rotate(90deg)}
