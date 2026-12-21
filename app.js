@@ -66,6 +66,22 @@ function boostMos(W0){
   return W;
 }
 const ALL_MODELS = [...MODELS, {id:WN.id, name:'Google WeatherNext', by:'Google DeepMind', ki:true, prior:WN.prior, ens:true}, MOS];
+// Regionalmodelle, nur in ihrem Gebiet und nur für heute und morgen (Vorlauf 0–1 Tag). Rückrechnung 21.12.2026 mit dem App-Code (Trefferbilanz
+// 30 Tage, Messwerte GeoSphere bzw. Flughäfen): Österreich, 7 Orte: Fehler morgen im Mittel −5 % (Kitzbühel 1,49° → 1,35°, Bregenz 1,04° → 0,92°),
+// in 3 Tagen +0,7 % → nur Tag 0–1 (Nachprüfung mit eingebautem Modell, 8 Orte: Tag 1 im Mittel −4 %, schlechter nur Klagenfurt +1,4 %).
+// Italien (ICON-2I), 7 Orte, erst 15 Tage Flughafen-Messwerte: Tag 1 gemischt (Florenz −3 %, Venedig +4 %, Mittel ±0) → vorerst aus; neu prüfen ab Ende Januar 2027.
+const REGION_MODELS = [
+  {id:'geosphere_seamless',         name:'GeoSphere',    by:'Österreich · C-LAEF', ki:false, prior:0.90, only:'d1', area:(a, o) => isAustria(a, o)},
+  {id:'italia_meteo_arpae_icon_2i', name:'ICON-2I',      by:'Italien · ItaliaMeteo', ki:false, prior:0.90, only:'d1', area:(a, o) => false && isItaly(a, o)},
+];
+const BASE_MODELS = MODELS.length;
+// Modellliste für den Ort setzen (MODELS und ALL_MODELS werden an Ort und Stelle geändert, alle anderen Stellen lesen sie nur)
+function setRegion(lat, lon){
+  const add = REGION_MODELS.filter(m => m.area(lat, lon));
+  if(MODELS.slice(BASE_MODELS).map(m => m.id).join() === add.map(m => m.id).join()) return;
+  MODELS.splice(BASE_MODELS, MODELS.length, ...add);
+  ALL_MODELS.splice(0, ALL_MODELS.length - 2, ...MODELS);
+}
 
 // Vorlaufzeit-Klassen für die Gewichtung (Tage im Voraus)
 const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, from:2, to:3, label:'2–3'},
@@ -73,7 +89,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-21.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-21.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -158,6 +174,7 @@ const LMU = {lat:48.1481, lon:11.5733, radiusKm:12};   // Innenstadt-Station The
 const km = (a,b,c,d) => { const r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return Math.sqrt(x*x+y*y)*6371; };
 
 function urls(lat, lon){
+  setRegion(lat, lon);
   const base = `latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}`;
   const ids = MODELS.map(m=>m.id).join(',');
   const prevVars = ['temperature_2m','precipitation'];
@@ -177,7 +194,57 @@ function urls(lat, lon){
 // DWD-Radar am Ort (Bright Sky): letzte 30 Min. gemessen + 2 Std. Radar-Vorhersage, 5-Minuten-Schritte
 // Trend: Nimmt der Niederschlag in der Umgebung zu oder ab? (Vergleich jetzt gegen vor 30 Min., Fläche ±TREND_R km)
 const TREND_R = 15, TREND_K = 0;      // TREND_K = 0: aus (wird nach der Rückrechnung gesetzt)
+// Standorte der DWD-Radare (je 150 km Reichweite). Außerhalb liefert Bright Sky „0“ statt „keine Daten“ – ohne diese Prüfung hieße es
+// z. B. in Graz oder Wien immer „laut Radar trocken“.
+const DWD_RADAR = [[47.874,8.004],[48.042,10.219],[48.175,12.102],[48.585,9.783],[49.541,12.403],[49.985,8.713],[50.110,6.549],[50.500,11.135],[51.125,13.769],
+  [51.311,8.802],[51.406,6.967],[52.160,11.176],[52.460,9.694],[52.649,13.858],[53.339,7.025],[54.004,10.047],[54.176,12.058]];
+const inDwdRadar = (lat, lon) => DWD_RADAR.some(([a, b]) => km(lat, lon, a, b) <= 150);
+// Österreich und Umgebung (Rechteck; schließt Teile der Nachbarländer ein) und Italien
+const inAT = (lat, lon) => lat > 46.3 && lat < 49.1 && lon > 9.5 && lon < 17.2;
+const inIT = (lat, lon) => lat > 35.4 && lat < 47.1 && lon > 6.5 && lon < 18.6;
+// Grobe Landesgrenzen (Länge, Breite; auf etwa 5 km genau) – nur für die Regionalmodelle, die nur hier geprüft sind
+const inPoly = (lat, lon, P) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const [xi, yi] = P[i], [xj, yj] = P[j];
+  if((yi > lat) !== (yj > lat) && lon < (xj - xi)*(lat - yi)/(yj - yi) + xi) c = !c; } return c; };
+const AUSTRIA = [[9.53,47.27],[9.56,47.54],[9.97,47.54],[10.17,47.27],[10.45,47.56],[10.88,47.48],[11.10,47.40],[11.27,47.40],[11.63,47.59],[12.20,47.61],[12.44,47.70],
+  [12.80,47.56],[13.05,47.50],[13.00,47.85],[12.87,47.96],[12.75,48.12],[13.04,48.26],[13.43,48.46],[13.47,48.57],[13.83,48.77],[14.70,48.58],[14.96,48.99],[15.00,49.02],
+  [15.95,48.80],[16.90,48.73],[17.08,48.13],[17.16,48.00],[16.90,47.75],[16.55,47.48],[16.44,47.35],[16.52,47.00],[16.11,46.86],[15.99,46.69],[15.60,46.69],[15.00,46.62],
+  [14.55,46.42],[13.70,46.52],[13.30,46.55],[12.40,46.69],[12.14,47.08],[11.50,46.97],[11.10,46.93],[10.47,46.86],[10.10,46.85],[9.87,47.00],[9.60,47.06]];
+const ITALY = [[6.62,45.12],[7.00,45.90],[7.86,45.92],[8.44,46.46],[8.90,45.95],[9.03,45.83],[9.29,46.50],[9.90,46.35],[10.05,46.45],[10.05,46.62],[10.47,46.55],[10.47,46.86],[11.10,46.93],[11.50,46.97],
+  [12.14,47.08],[12.40,46.69],[13.30,46.55],[13.72,46.52],[13.50,46.20],[13.62,45.94],[13.92,45.59],[13.38,45.67],[12.30,45.25],[12.55,44.80],[12.45,44.20],[13.60,43.55],
+  [14.30,42.40],[15.00,42.00],[16.18,41.90],[15.90,41.45],[17.20,41.10],[18.00,40.65],[18.52,40.13],[18.35,39.80],[17.20,40.40],[16.50,39.75],[17.15,39.40],[16.06,37.92],
+  [15.65,38.00],[15.65,38.25],[16.20,38.95],[15.70,39.90],[15.28,40.03],[14.30,40.55],[13.75,41.25],[12.40,41.70],[11.10,42.40],[10.50,42.95],[10.30,43.55],[9.85,44.05],
+  [8.75,44.40],[8.20,43.95],[7.75,43.75],[7.53,43.76],[7.60,44.17],[6.85,44.50]];
+const isAustria = (lat, lon) => inPoly(lat, lon, AUSTRIA);
+const isItaly = (lat, lon) => inPoly(lat, lon, ITALY) || (lat > 36.6 && lat < 38.3 && lon > 12.4 && lon < 15.65) || (lat > 38.85 && lat < 41.3 && lon > 8.1 && lon < 9.85);
+const AT_DATA = 'https://raw.githubusercontent.com/Mucmeister/wetter/at/';   // eigener Zweig, gefüllt von tools/update-at.js
+const GEO_API = 'https://dataset.api.hub.geosphere.at/v1/';
+// Kurzfristvorhersage der GeoSphere Austria (15 Minuten, 1 km) in der Form der Bright-Sky-Radardaten (Summe je 5 Minuten in 1/100 mm)
+async function loadRadarAT(lat, lon){
+  const j = await getJSON(`${GEO_API}timeseries/forecast/nowcast-v1-15min-1km?lat_lon=${lat.toFixed(3)},${lon.toFixed(3)}&parameters=rr`, 6000);
+  const T = j.timestamps || [], P = j.features && j.features[0] && j.features[0].properties.parameters, v = P && P.rr && P.rr.data;
+  if(!v || v.filter(x => x != null).length < 4) return null;
+  const radar = [];
+  T.forEach((t, i) => { if(v[i] != null) for(const m of [10, 5, 0]) radar.push({timestamp: new Date(Date.parse(t) - m*60e3).toISOString(), precipitation_5: [[Math.max(0, v[i])*100/3]]}); });
+  return {radar, latlon_position: {x:0, y:0}, src: 'GeoSphere Austria'};
+}
+// Amtliche Warnungen der GeoSphere Austria für die Gemeinde, in der Form der DWD-Warnungen von Bright Sky (außerhalb Österreichs: Fehler 404 → null)
+async function loadWarnAT(lat, lon){
+  const j = await getJSON(`https://warnungen.zamg.at/wsapp/api/getWarningsForCoords?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&lang=de`, 6000);
+  if(!j || !j.properties || !j.properties.location) return null;
+  const ART = {1:'Sturm', 2:'Starkregen', 3:'Schneefall', 4:'Glatteis', 5:'Gewitter', 6:'Hitze', 7:'Kälte'}, ST = {1:'minor', 2:'moderate', 3:'severe'}, FARBE = {1:'gelb', 2:'orange', 3:'rot'};
+  const alerts = (j.properties.warnings || []).map(w => w.properties || {}).filter(w => ART[w.warntypid] && w.rawinfo && w.rawinfo.start && w.rawinfo.end).map(w => ({
+    status:'actual', category:'met', event_de: ART[w.warntypid], severity: ST[w.warnstufeid] || 'minor', src: `GeoSphere Austria · Stufe ${FARBE[w.warnstufeid] || 'gelb'}`,
+    onset: new Date(w.rawinfo.start*1000).toISOString(), expires: new Date(w.rawinfo.end*1000).toISOString(),
+    description_de: [w.text, w.meteotext, w.auswirkungen].filter(Boolean).join('\n\n'), instruction_de: w.empfehlungen || ''}));
+  return {alerts};
+}
+// Neueste Temperaturen der zwei nächsten Stationen in Österreich (10-Minuten-Werte) bzw. Flughäfen in Italien (halbstündlich, ganze Grad)
+async function loadAtNow(lat, lon){
+  const j = await getJSON(AT_DATA + 'now.json?t=' + Math.floor(Date.now()/3e5), 6000);
+  return (j.stations || []).map(s => ({...s, d: km(lat, lon, s.lat, s.lon), maxAge: /^LI/.test(s.id) ? 75 : 50})).filter(s => s.d <= 20).sort((a,b) => a.d - b.d).slice(0, 4);
+}
 function loadRadar(lat, lon){
+  if(!inDwdRadar(lat, lon)) return Promise.resolve(null);
   const from = new Date(Date.now() - 42*60e3).toISOString().slice(0,16), to = new Date(Date.now() + 125*60e3).toISOString().slice(0,16);
   return getJSON(`https://api.brightsky.dev/radar?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&distance=${TREND_K ? TREND_R*1000 : 2000}&format=plain&date=${from}&last_date=${to}&tz=Etc/UTC`, 6000)
     .then(j => j && j.radar && j.radar.length ? j : null).catch(() => null);
@@ -191,9 +258,14 @@ async function loadAll(lat, lon, force){
   const nearLMU = km(lat, lon, LMU.lat, LMU.lon) <= LMU.radiusKm;
   const lmuNow = (DEMO || !nearLMU) ? Promise.resolve(null)
     : getJSON('https://raw.githubusercontent.com/Mucmeister/wetter/live/now.json?t=' + Math.floor(Date.now()/6e4), 6000).catch(() => null);
-  const chNow = (DEMO || !inCH(lat, lon)) ? Promise.resolve(null) : loadChNow(lat, lon).catch(() => null);
-  const live = DEMO ? [null,null,null,null] : [loadRadar(lat, lon),
-    getJSON(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, 6000).catch(() => null),
+  const none = Promise.resolve(null), at = !DEMO && inAT(lat, lon);
+  const chNow = DEMO ? none : Promise.all([inCH(lat, lon) ? loadChNow(lat, lon).catch(() => null) : null, at || inIT(lat, lon) ? loadAtNow(lat, lon).catch(() => null) : null])
+    .then(a => { const z = a.filter(Boolean).flat(); return z.length ? z.sort((x,y) => (x.d ?? km(lat, lon, x.lat, x.lon)) - (y.d ?? km(lat, lon, y.lat, y.lon))) : null; });
+  // DWD-Warnungen gibt es nur für Orte in Deutschland (sonst 404). Im Rechteck um Österreich gelten dann Warnungen und Kurzfristvorhersage der GeoSphere
+  const dwdWarn = DEMO ? none : getJSON(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, 6000).catch(() => null);
+  const live = DEMO ? [null,null,null,null] : [
+    at ? dwdWarn.then(w => w ? null : loadRadarAT(lat, lon).catch(() => null)).then(x => x || loadRadar(lat, lon)) : loadRadar(lat, lon),
+    at ? dwdWarn.then(w => w || loadWarnAT(lat, lon).catch(() => null)) : dwdWarn,
     getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null),
     loadSunObs(lat, lon)];
   const d0 = await loadAll2(lat, lon, force);
@@ -317,6 +389,9 @@ async function loadObs(lat, lon, elev){
   }
   // Schweiz: MeteoSchweiz-Stationen haben Vorrang (Bright Sky hat dort keine Messreihen)
   if(inCH(lat, lon)){ const o = await loadOwnObs(lat, lon, elev); if(o) return o; }
+  // Österreich: nächste Station der GeoSphere Austria; liegt sie höchstens 5 km entfernt, sofort nehmen, sonst gewinnt weiter unten die nähere (DWD oder GeoSphere)
+  const atObs = inAT(lat, lon) ? await loadOwnObs(lat, lon, elev, OWN_OBS.filter(d => d.dir === 'at')) : null;
+  if(atObs && atObs.dist <= 5) return atObs;
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
   const bsUrl = `https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`;
@@ -344,6 +419,7 @@ async function loadObs(lat, lon, elev){
     // genannt wird die Station, von der die Temperaturen wirklich stammen (manche Stationen messen nur Niederschlag, z. B. Dormagen-Zons)
     if(o.size >= 24*10){ pick = byId.get([...cnt].sort((a,b) => b[1] - a[1])[0][0]); obs = o; break; }
   }
+  if(atObs && (!pick || atObs.dist < pick.distance/1000)) return atObs;
   if(!pick){
     // Die Stationen der Umgebung messen selbst keine Temperatur: nächste passende Station mit eigenem Thermometer (max. 30 km) direkt abfragen.
     // Der Niederschlag kommt weiter von der näheren Station, falls sie ihn misst.
@@ -390,19 +466,19 @@ async function uhiCorrect(lat, lon, dwdId, obs){
 }
 // Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
 // MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
-const OWN_OBS = [{dir:'hh', by:'Meteorologisches Institut der Universität Hamburg', prefer: 8}, {dir:'ch', by:'MeteoSchweiz'}, {dir:'pt', by:'IPMA (Portugal)'}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
+const OWN_OBS = [{dir:'hh', by:'Meteorologisches Institut der Universität Hamburg', prefer: 8}, {dir:'ch', by:'MeteoSchweiz'}, {dir:'pt', by:'IPMA (Portugal)'}, {dir:'at', by:'GeoSphere Austria', base: AT_DATA, near: inAT}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
 const inCH = (lat, lon) => lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
+const ownUrl = (dir, f) => ((OWN_OBS.find(d => d.dir === dir) || {}).base || `data/${dir}/`) + f + '?v=' + Math.floor(Date.now()/9e5);
 async function ownIndex(dir){
-  const v = Math.floor(Date.now()/9e5);
-  try{ return (await getJSON(`data/${dir}/index.json?v=${v}`, 8000)).stations.map(s => ({...s, dir})); }catch(e){ return []; }
+  try{ return (await getJSON(ownUrl(dir, 'index.json'), 8000)).stations.map(s => ({...s, dir})); }catch(e){ return []; }
 }
 async function loadOwnObs(lat, lon, elev, dirs = OWN_OBS){
-  const all = (await Promise.all(dirs.map(d => ownIndex(d.dir)))).flat();
+  const all = (await Promise.all(dirs.filter(d => !d.near || d.near(lat, lon)).map(d => ownIndex(d.dir)))).flat();
   const near = all.map(s => ({...s, d: km(lat, lon, s.lat, s.lon)}))
     .filter(s => s.d <= 25 && (elev == null || s.elevation == null || Math.abs(s.elevation - elev) <= 150)).sort((a,b) => a.d - b.d);
   for(const n of near.slice(0, 2)){
     try{
-      const j = await getJSON(`data/${n.dir}/${n.id}.json?v=${Math.floor(Date.now()/9e5)}`, 10000);
+      const j = await getJSON(ownUrl(n.dir, n.id + '.json'), 10000);
       const s = Date.parse(j.start + ':00Z'), obs = new Map();
       j.t.forEach((t,i) => { if(t != null) obs.set(new Date(s + i*3600e3).toISOString().slice(0,13), {t, p:j.p[i], w:j.w ? j.w[i] : null, g:j.g ? j.g[i] : null}); });
       if(obs.size >= 24*10) return {name: j.station.name, by: dirs.find(d => d.dir === n.dir).by, dist: n.d, elev: j.station.elevation, obs, id: n.id};
@@ -515,7 +591,7 @@ function stackInto(W, D, S, i0, i1, keys){
     const key = `temperature_2m_previous_day${b.off}`;
     // nur Modelle mit lückenarmen Daten im Fenster (sonst bleiben zu wenige gemeinsame Stunden)
     const cov = m => { const F = D.per[m.id][key]; let c = 0, n = 0; for(let i=i0;i<i1;i++){ if(!D.past[i] || D.obsT[i]==null) continue; n++; if(F[i]!=null) c++; } return n ? c/n : 0; };
-    const ms = MODELS.filter(m => S[m.id]?.[b.k] && D.per[m.id]?.[key] && cov(m) >= 0.8);
+    const ms = MODELS.filter(m => (!m.only || m.only === b.k) && S[m.id]?.[b.k] && D.per[m.id]?.[key] && cov(m) >= 0.8);
     const ws = stackW(D, key, i0, i1, ms, (m, bin) => S[m.id][b.k].bias[bin]);
     if(!ws) continue;
     const cur = ms.map(m => W[b.k][m.id].t); ws[0] = mixW(ws[0], cur); ws[1] = mixW(ws[1], cur);
@@ -577,6 +653,7 @@ function weightsFrom(S, hilly){
     const medBias = [...Array(BINS).keys()].map(k => median(MODELS.map(m => S[m.id]?.[b.k]?.bias[k])) || 0);
     const medBias2 = MODELS.some(m => S[m.id]?.[b.k]?.bias2) ? [0, 1].map(g => [...Array(BINS).keys()].map(k => median(MODELS.map(m => S[m.id]?.[b.k]?.bias2?.[g][k])) || 0)) : null;
     for(const m of ALL_MODELS){
+      if(m.only && m.only !== b.k) continue;
       // Gelände: hochaufgelöste Modelle (ICON-D2, AROME) bilden Berge/Täler in den ersten Tagen besser ab
       const prior = m.prior * (hilly && b.k !== 'd4' && b.k !== 'd6' && ['dwd_icon_seamless','meteofrance_seamless'].includes(m.id) ? 1.3 : 1);
       const s = S[m.id]?.[b.k];
@@ -592,14 +669,14 @@ function weightsFrom(S, hilly){
   }
   // Ab Tag 6: feste Gewichte nach langfristiger Treffsicherheit; Ortskorrektur aus 4–5 Tagen, abgeschwächt
   for(const m of ALL_MODELS){
-    if(m.mos) continue;
+    if(m.mos || m.only) continue;
     const e = W.d6[m.id], b4 = W.d4[m.id] && W.d4[m.id].bias;
     W.d6[m.id] = {...e, t: LONG_W[m.id] ?? 0.03, src: e.src === 'skill' ? 'skill' : e.src, long: true,
                   bias: b4 ? b4.map(v => v*0.7) : e.bias, bias2: W.d4[m.id]?.bias2 ? W.d4[m.id].bias2.map(a => a.map(v => v*0.7)) : null};
   }
   for(const b of BUCKETS){
     const sh = MOS_SHARE[b.k], shP = MOS_SHARE_P[b.k], others = ALL_MODELS.filter(m => !m.mos);
-    const st = others.reduce((a,m) => a + W[b.k][m.id].t, 0), sp = others.reduce((a,m) => a + W[b.k][m.id].p, 0);
+    const st = others.reduce((a,m) => a + (W[b.k][m.id]?.t || 0), 0), sp = others.reduce((a,m) => a + (W[b.k][m.id]?.p || 0), 0);
     W[b.k][MOS.id] = {t: st*sh/(1-sh), p: sp*shP/(1-shP), src:'mos', bias: new Array(BINS).fill(0)};
   }
   return W;
@@ -822,6 +899,7 @@ function tzLocal(tz, offSec){
 function localNow(off){ return new Date(Date.now() + off*1000).toISOString().slice(0,13)+':00'; }
 
 function build(data){
+  if(state.place) setRegion(state.place.lat, state.place.lon);
   const fc = data.fc, H = fc.hourly, time = H.time, off = fc.utc_offset_seconds;
   const now = localNow(off), loc = tzLocal(fc.timezone, off);
   const per = splitByModel(H, MODELS.map(m=>m.id));
@@ -902,6 +980,7 @@ function build(data){
   function blendDir(i){
     const b = bucketFor(leadDay(i)).k; let u = 0, v = 0, n = 0;
     for(const m of avail){ const d = per[m.id].wind_direction_10m?.[i], sp = per[m.id].wind_speed_10m?.[i]; if(d == null || sp == null) continue;
+      if(!W[b][m.id]) continue;   // Regionalmodelle zählen nur für heute und morgen
       const ww = W[b][m.id].t * Math.max(sp, 1); u += ww*Math.sin(d*Math.PI/180); v += ww*Math.cos(d*Math.PI/180); n++; }
     return n ? (Math.atan2(u, v)*180/Math.PI + 360) % 360 : null;
   }
@@ -910,7 +989,8 @@ function build(data){
     let s=0, w=0;
     for(const m of avail){
       const v = per[m.id][varName]?.[i]; if(v==null) continue;
-      const e = W[b][m.id], ww = kind === 't' ? wT(e, +time[i].slice(11,13)) : e[kind]; s += v*ww; w += ww;
+      const e = W[b][m.id]; if(!e) continue;
+      const ww = kind === 't' ? wT(e, +time[i].slice(11,13)) : e[kind]; s += v*ww; w += ww;
     }
     return w ? s/w : null;
   }
@@ -920,7 +1000,7 @@ function build(data){
     const cloud = blend('cloud_cover', i, 't');
     // Gewitter-/Nebelanteil der Modelle (gewichtet)
     const b = bucketFor(leadDay(i)).k; let th=0, fog=0, wsum=0;
-    for(const m of avail){ const c = per[m.id].weather_code?.[i]; if(c==null) continue; const ww=W[b][m.id].p; wsum+=ww; if(c>=95) th+=ww; if(c===45||c===48) fog+=ww; }
+    for(const m of avail){ const c = per[m.id].weather_code?.[i]; if(c==null || !W[b][m.id]) continue; const ww=W[b][m.id].p; wsum+=ww; if(c>=95) th+=ww; if(c===45||c===48) fog+=ww; }
     // Regenwahrscheinlichkeit dieser Stunde
     const pr = rainProb(i, i, 0.1);
     const isDay = (() => { for(const m of MODELS){ const v = per[m.id]?.is_day?.[i]; if(v!=null) return v; } const h=+t.slice(11,13); return h>=7&&h<18?1:0; })();
@@ -987,7 +1067,7 @@ function build(data){
     for(const m of avail){
       const P = per[m.id].precipitation; if(!P) continue;
       let s=0, ok=true; for(let i=i0;i<=i1;i++){ if(P[i]==null){ok=false;break;} s+=P[i]; }
-      if(!ok) continue; const ww = W[b][m.id].p; w+=ww; if(s>=thr) hit+=ww;
+      if(!ok || !W[b][m.id]) continue; const ww = W[b][m.id].p; w+=ww; if(s>=thr) hit+=ww;
     }
     const det = w ? hit/w : null;
     // Ensembles: Anteil der Läufe
@@ -1058,7 +1138,7 @@ function build(data){
   for(const CN of data.chNow || []){
     const P = state.place || {}, from = P.exact || null, elev = ST && ST.elev;
     const age = (Date.now() - Date.parse(CN.time))/60e3, dist = km(from ? from.lat : P.lat, from ? from.lon : P.lon, CN.lat, CN.lon);
-    if(CN.t == null || age > 40 || dist > 20 || (elev != null && CN.h != null && Math.abs(CN.h - elev) > 150)) continue;
+    if(CN.t == null || age > (CN.maxAge || 40) || dist > 20 || (elev != null && CN.h != null && Math.abs(CN.h - elev) > 150)) continue;
     if(!curObs || age <= curObs.age || dist < curObs.dist) curObs = {t: CN.t, name: CN.name, dist, age, fromYou: !!from};
     break;
   }
@@ -1477,11 +1557,11 @@ function render(place, R){
   </div>
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
-  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
+  Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by === 'GeoSphere Austria' ? '<a href="https://data.hub.geosphere.at/">GeoSphere Austria</a> (Data Hub, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
   Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
   Luftqualität, Pollen &amp; UV: Copernicus Atmosphere Monitoring Service (CAMS, Europäische Union) über Open-Meteo<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
-  <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
+  <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst, GitHub (gesammelte Messwerte), in und um Österreich bei GeoSphere Austria und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
   ${standTxt(R)}</div>`;
 
   document.querySelectorAll('.days .row[data-i]').forEach(r => r.onclick = () => toggleDetail(+r.dataset.i));
@@ -1785,7 +1865,7 @@ function rainChart(R){
     <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
 }
 
-// Warnungen: in Deutschland amtlich (DWD), sonst eigene Hinweise aus den Modellen
+// Warnungen: in Deutschland (DWD) und Österreich (GeoSphere) amtlich, sonst eigene Hinweise aus den Modellen
 function warnBlock(R){
   const fmtT = iso => { const d = new Date(iso); return WD[d.getDay()] + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
   const A = R.alerts && R.alerts.alerts;
@@ -1800,7 +1880,7 @@ function warnBlock(R){
              if((rank[a.severity]||0) > (rank[b.severity]||0)){ b.severity = a.severity; b.description_de = a.description_de; b.instruction_de = a.instruction_de; } }
     }
     const act = Object.values(by).sort((a,b) => (rank[b.severity]||0) - (rank[a.severity]||0)).slice(0,3);
-    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>DWD · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires)} · antippen für Details</small>
+    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>${esc(a.src || 'DWD')} · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires)} · antippen für Details</small>
       <div class="more">${esc(a.description_de || '')}${a.instruction_de ? '\n\n' + esc(a.instruction_de) : ''}</div></div>`).join('');
   }
   // Ausland: Hinweise aus dem Modell-Konsens der nächsten 48 Stunden
@@ -1813,7 +1893,7 @@ function warnBlock(R){
   if(tx >= 32) out.push(`Hitze bis ${r0(tx)}°`); if(tn <= -10) out.push(`Strenger Frost bis ${r0(tn)}°`);
   if(!out.length) return '';
   return `<div class="warn hint"><b>Hinweis: ${out.join(' · ')}</b><small>Aus den Wettermodellen, keine amtliche Warnung · antippen</small>
-    <div class="more">Für diesen Ort liegen keine amtlichen Warnungen vor, weil der Deutsche Wetterdienst nur Deutschland abdeckt. Amtliche Warnungen für Europa: meteoalarm.org</div></div>`;
+    <div class="more">Für diesen Ort liegen keine amtlichen Warnungen vor, weil die App sie nur für Deutschland und Österreich abruft. Amtliche Warnungen für Europa: meteoalarm.org</div></div>`;
 }
 const cap = t => { t = String(t||'').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 
@@ -1943,7 +2023,7 @@ function trackBlock(R){
 }
 
 function modelTable(R){
-  const g = (bk, id) => { const e = R.W[bk][id]; return e.tw ? (e.tw[0] + e.tw[1])/2 : e.t; };
+  const g = (bk, id) => { const e = R.W[bk][id]; return !e ? 0 : e.tw ? (e.tw[0] + e.tw[1])/2 : e.t; };
   const share = (bk, id) => { const tot = R.avail.reduce((s,x)=>s+g(bk, x.id),0); return g(bk, id)/tot; };
   const list = R.avail.slice().sort((a,b)=>share('d1',b.id)-share('d1',a.id));
   // drei Spalten wie die Vorlaufklassen der Gewichtung (0–1, 2–3, ab 4 Tagen; ab Tag 6 gleiche Anteile wie Tag 4–5);
