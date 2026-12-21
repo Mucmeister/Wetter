@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-20.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-21.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -183,6 +183,10 @@ function loadRadar(lat, lon){
     .then(j => j && j.radar && j.radar.length ? j : null).catch(() => null);
 }
 
+// Bright Sky füllt fehlende Werte einzelner Größen aus anderen Stationen auf (z. B. Zugspitze mit Garmisch, 2200 m tiefer).
+// Woher ein Wert wirklich stammt, steht dann in fallback_source_ids; source_id nennt nur die Hauptstation.
+const bsSource = (w, field) => (w.fallback_source_ids && w.fallback_source_ids[field]) || w.source_id;
+
 async function loadAll(lat, lon, force){
   const nearLMU = km(lat, lon, LMU.lat, LMU.lon) <= LMU.radiusKm;
   const lmuNow = (DEMO || !nearLMU) ? Promise.resolve(null)
@@ -208,7 +212,7 @@ function loadSunObs(lat, lon){
     .then(j => {
       if(!j || !j.weather || !j.sources) return null;
       const src = {}; j.sources.forEach(x => src[x.id] = x);
-      const w = j.weather.filter(x => x.sunshine != null && src[x.source_id]).map(x => [x.timestamp.slice(0,19) + 'Z', x.sunshine, src[x.source_id].height, src[x.source_id].station_name]);
+      const w = j.weather.filter(x => x.sunshine != null && src[bsSource(x, 'sunshine')]).map(x => { const s = src[bsSource(x, 'sunshine')]; return [x.timestamp.slice(0,19) + 'Z', x.sunshine, s.height, s.station_name]; });
       return w.length ? w : null;
     }).catch(() => null);
 }
@@ -322,10 +326,13 @@ async function loadObs(lat, lon, elev){
   // nächste Station, für die auch wirklich Messreihen geliefert werden (manche Stationen haben nur aktuelle Werte, z. B. Köln-Stammheim)
   const cands = src.filter(s => s.distance <= 25000 && (elev==null || s.height==null || Math.abs(s.height - elev) <= 150)).sort((a,b) => a.distance - b.distance);
   let pick = null, same = null, obs = null;
+  // Von Bright Sky aufgefüllte Werte nur, wenn auch die Ersatzstation höchstens 150 m Höhenunterschied hat (sonst z. B. Zugspitze für Garmisch)
+  const okIds = new Set(src.filter(s => elev==null || s.height==null || Math.abs(s.height - elev) <= 150).map(s => s.id));
+  const okVal = (w, f) => w[f] != null && okIds.has(bsSource(w, f)) ? w[f] : null;
   for(const c of cands){
     const sm = s => (c.dwd_station_id && s.dwd_station_id === c.dwd_station_id) || (c.wmo_station_id && s.wmo_station_id === c.wmo_station_id) || s.id === c.id;
     const ids = new Set(src.filter(sm).map(s => s.id)), o = new Map();
-    for(const w of j.weather || []) if(ids.has(w.source_id) && w.temperature != null) o.set(w.timestamp.slice(0,13), {t:w.temperature, p:w.precipitation, w:w.wind_speed, g:w.wind_gust_speed});
+    for(const w of j.weather || []) if(ids.has(w.source_id) && okVal(w, 'temperature') != null) o.set(w.timestamp.slice(0,13), {t:w.temperature, p:okVal(w, 'precipitation'), w:okVal(w, 'wind_speed'), g:okVal(w, 'wind_gust_speed')});
     if(o.size >= 24*10){ pick = c; same = sm; obs = o; break; }
   }
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
@@ -1000,10 +1007,10 @@ function build(data){
   let curObs = null;
   const CW = data.current;
   if(CW && CW.weather && CW.weather.temperature != null && CW.sources && CW.sources[0]){
-    const src = CW.sources.find(x => x.id === CW.weather.source_id) || CW.sources[0];
+    const src = CW.sources.find(x => x.id === bsSource(CW.weather, 'temperature'));   // Station, von der die Temperatur wirklich stammt
     const age = (Date.now() - Date.parse(CW.weather.timestamp))/60e3;
     const elev = ST && ST.elev;
-    if(src.distance <= 20000 && age <= 90 && (elev == null || src.height == null || Math.abs(src.height - elev) <= 150))
+    if(src && src.distance <= 20000 && age <= 90 && (elev == null || src.height == null || Math.abs(src.height - elev) <= 150))
       { let nm = umlaut(src.station_name); const full = ST && ST.station && ST.station.name;
         if(full && full.toLowerCase().startsWith(nm.toLowerCase().slice(0, 12))) nm = full;
         const P = state.place || {};
