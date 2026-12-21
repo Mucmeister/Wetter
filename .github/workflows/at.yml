@@ -1,0 +1,40 @@
+name: Messwerte Österreich und Italien
+# Holt alle 10 Minuten Momentanwerte und stündlich die Messreihen und legt sie im Zweig "at" ab (ohne Verlauf, ohne Seiten-Neubau).
+# GitHub startet Zeitpläne unzuverlässig, deshalb läuft jeder Start knapp 6 Stunden (wie radar.yml und jetzt.yml).
+on:
+  schedule:
+    - cron: '12 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/update-at.js', 'tools/metar-it.json', '.github/workflows/at.yml']
+permissions:
+  contents: write
+concurrency:
+  group: at
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  at:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358   # GitHub erlaubt höchstens 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Sammeln und im Zweig "at" ablegen
+        run: |
+          git config --global user.name "wetter-bot"
+          git config --global user.email "wetter-bot@users.noreply.github.com"
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          set +e; git clone -q --depth 1 -b at "$URL" /tmp/at 2>/dev/null; mkdir -p /tmp/at; rm -rf /tmp/at/.git
+          END=$((SECONDS + 345*60))
+          while :; do
+            NEXT=$((SECONDS + 600))
+            if node tools/update-at.js /tmp/at; then
+              (cd /tmp/at && rm -rf .git && git init -q -b at && git add -A && git commit -qm "Messwerte Österreich und Italien" \
+                && git push -qf "$URL" at) || echo "Push fehlgeschlagen"
+            fi
+            [ $NEXT -ge $END ] && break
+            W=$((NEXT - SECONDS)); [ $W -gt 0 ] && sleep $W
+          done
+          exit 0

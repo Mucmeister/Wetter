@@ -15,6 +15,7 @@ const STATIONS = [
   // Europa ohne DWD-/SYNOP-Station in Bright Sky (Temperatur in ganzen Grad, kein Niederschlag in der Meldung)
   ['LSZH', 'Zürich (Flughafen Kloten)'],
   ['LPPT', 'Lissabon (Flughafen)'],
+  ...require('./metar-it.json'),   // Italien: keine frei abrufbaren landesweiten Stationsdaten ohne Konto
 ];
 const DIR = path.join(__dirname, '..', 'data', 'metar');
 const KEEP_DAYS = 75, API = 'https://aviationweather.gov/api/data';

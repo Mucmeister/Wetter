@@ -4,7 +4,7 @@ on:
     - cron: '47 */3 * * *'   # alle 3 Stunden; geholt werden jeweils die letzten 12 Stunden
   workflow_dispatch:
   push:
-    paths: ['tools/update-metar.js', '.github/workflows/metar.yml']
+    paths: ['tools/update-metar.js', 'tools/metar-it.json', '.github/workflows/metar.yml']
 permissions:
   contents: write
 concurrency: metar
