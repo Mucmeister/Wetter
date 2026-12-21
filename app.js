@@ -73,7 +73,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-21.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-21.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -325,20 +325,47 @@ async function loadObs(lat, lon, elev){
   // Station: höchstens 25 km entfernt und höchstens 150 m Höhenunterschied
   // nächste Station, für die auch wirklich Messreihen geliefert werden (manche Stationen haben nur aktuelle Werte, z. B. Köln-Stammheim)
   const cands = src.filter(s => s.distance <= 25000 && (elev==null || s.height==null || Math.abs(s.height - elev) <= 150)).sort((a,b) => a.distance - b.distance);
-  let pick = null, same = null, obs = null;
-  // Von Bright Sky aufgefüllte Werte nur, wenn auch die Ersatzstation höchstens 150 m Höhenunterschied hat (sonst z. B. Zugspitze für Garmisch)
-  const okIds = new Set(src.filter(s => elev==null || s.height==null || Math.abs(s.height - elev) <= 150).map(s => s.id));
+  const sameSt = (a, b) => (a.dwd_station_id && a.dwd_station_id === b.dwd_station_id) || (a.wmo_station_id && a.wmo_station_id === b.wmo_station_id) || a.id === b.id;
+  // Von Bright Sky aufgefüllte Werte nur, wenn auch die Ersatzstation höchstens 150 m Höhenunterschied hat (sonst z. B. Zugspitze für Garmisch
+  // oder Großer Arber für Schöllnach), Temperaturen außerdem nur aus höchstens 30 km Entfernung (sonst z. B. Garmisch für Lenggries)
+  const okH = s => elev==null || s.height==null || Math.abs(s.height - elev) <= 150;
+  const byId = new Map(src.map(s => [s.id, s])), okIds = new Set(src.filter(okH).map(s => s.id));
   const okVal = (w, f) => w[f] != null && okIds.has(bsSource(w, f)) ? w[f] : null;
+  const tOk = w => okVal(w, 'temperature') != null && byId.get(bsSource(w, 'temperature')).distance <= 30000;
+  const entry = w => ({t:w.temperature, p:okVal(w, 'precipitation'), w:okVal(w, 'wind_speed'), g:okVal(w, 'wind_gust_speed')});
+  let pick = null, obs = null, rain = null, all = src;
   for(const c of cands){
-    const sm = s => (c.dwd_station_id && s.dwd_station_id === c.dwd_station_id) || (c.wmo_station_id && s.wmo_station_id === c.wmo_station_id) || s.id === c.id;
-    const ids = new Set(src.filter(sm).map(s => s.id)), o = new Map();
-    for(const w of j.weather || []) if(ids.has(w.source_id) && okVal(w, 'temperature') != null) o.set(w.timestamp.slice(0,13), {t:w.temperature, p:okVal(w, 'precipitation'), w:okVal(w, 'wind_speed'), g:okVal(w, 'wind_gust_speed')});
-    if(o.size >= 24*10){ pick = c; same = sm; obs = o; break; }
+    const ids = new Set(src.filter(s => sameSt(c, s)).map(s => s.id)), o = new Map(), cnt = new Map(), r = new Map();
+    for(const w of j.weather || []){ if(!ids.has(w.source_id)) continue;
+      const k = w.timestamp.slice(0,13), p = okVal(w, 'precipitation'); if(p != null) r.set(k, p);
+      if(!tOk(w)) continue;
+      o.set(k, entry(w)); const id = bsSource(w, 'temperature'); cnt.set(id, (cnt.get(id) || 0) + 1); }
+    if(!rain && r.size >= 24*10) rain = r;
+    // genannt wird die Station, von der die Temperaturen wirklich stammen (manche Stationen messen nur Niederschlag, z. B. Dormagen-Zons)
+    if(o.size >= 24*10){ pick = byId.get([...cnt].sort((a,b) => b[1] - a[1])[0][0]); obs = o; break; }
+  }
+  if(!pick){
+    // Die Stationen der Umgebung messen selbst keine Temperatur: nächste passende Station mit eigenem Thermometer (max. 30 km) direkt abfragen.
+    // Der Niederschlag kommt weiter von der näheren Station, falls sie ihn misst.
+    const near = await getJSON(`https://api.brightsky.dev/sources?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=30000`, 8000).catch(() => null);
+    const seen = new Set(), alt = ((near && near.sources) || []).filter(s => s.observation_type === 'historical' && s.dwd_station_id && okH(s) && String(s.last_record) >= from)
+      .sort((a,b) => a.distance - b.distance).filter(s => !seen.has(s.dwd_station_id) && seen.add(s.dwd_station_id)).slice(0, 8);
+    const load = s => getJSON(`https://api.brightsky.dev/weather?dwd_station_id=${s.dwd_station_id}&date=${from}&last_date=${to}&tz=Etc/UTC`, 15000).catch(() => null);
+    for(let i=0; i<alt.length && !pick; i+=4){   // je 4 gleichzeitig, die nächste brauchbare gewinnt
+      const res = await Promise.all(alt.slice(i, i+4).map(load));
+      for(let k=0; k<res.length && !pick; k++){ const w = res[k], s0 = alt[i+k]; if(!w) continue;
+        const own = new Set((w.sources || []).filter(s => s.observation_type !== 'forecast' && sameSt(s0, s)).map(s => s.id)), o = new Map();
+        const own1 = (x, f) => x[f] != null && own.has(bsSource(x, f)) ? x[f] : null;
+        for(const x of w.weather || []) if(own1(x, 'temperature') != null) o.set(x.timestamp.slice(0,13), {t:x.temperature, p:own1(x, 'precipitation'), w:own1(x, 'wind_speed'), g:own1(x, 'wind_gust_speed')});
+        if(o.size >= 24*10){ pick = s0; obs = o; all = [...src, ...near.sources]; }
+      }
+    }
+    if(pick && rain) for(const [k, o] of obs) if(rain.has(k)) o.p = rain.get(k);
   }
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
   if(!pick) return loadOwnObs(lat, lon, elev);
-  const named = src.find(s => same(s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
-  const dwdId = (src.find(s => same(s) && s.dwd_station_id) || {}).dwd_station_id;
+  const named = all.find(s => sameSt(pick, s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
+  const dwdId = (all.find(s => sameSt(pick, s) && s.dwd_station_id) || {}).dwd_station_id;
   const uhi = await uhiCorrect(lat, lon, dwdId, obs);
   return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs, uhi};
 }
