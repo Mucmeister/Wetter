@@ -1,5 +1,5 @@
 name: Aktueller Messwert LMU
-# GitHub startet Zeitpläne nur etwa stündlich zuverlässig. Deshalb läuft jeder Start knapp eine Stunde
+# GitHub startet Zeitpläne unzuverlässig (seit 19.12.2026 teils nur 5-mal am Tag). Deshalb läuft jeder Start knapp 6 Stunden
 # und holt dabei alle 10 Minuten den aktuellen Wert.
 on:
   schedule:
@@ -11,11 +11,12 @@ permissions:
   contents: write
 concurrency:
   group: jetzt
-  cancel-in-progress: false
+  # Zeitplan-Starts warten auf den laufenden Durchgang und lösen ihn dann nahtlos ab; nur eine Codeänderung bricht ihn ab
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   now:
     runs-on: ubuntu-latest
-    timeout-minutes: 62
+    timeout-minutes: 358   # GitHub erlaubt höchstens 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,12 +25,15 @@ jobs:
         run: |
           git config --global user.name "wetter-bot"
           git config --global user.email "wetter-bot@users.noreply.github.com"
-          for i in 1 2 3 4 5 6; do
+          set +e; END=$((SECONDS + 345*60))
+          while :; do
+            NEXT=$((SECONDS + 600))
             if node tools/lmu-now.js; then
               rm -rf /tmp/live && mkdir /tmp/live && cp now.json /tmp/live/
               (cd /tmp/live && git init -q -b live && git add now.json && git commit -qm "Aktueller Messwert" \
                 && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live) || echo "Push fehlgeschlagen"
             fi
-            if [ $i -lt 6 ]; then sleep 590; fi
+            [ $NEXT -ge $END ] && break
+            W=$((NEXT - SECONDS)); [ $W -gt 0 ] && sleep $W
           done
           exit 0

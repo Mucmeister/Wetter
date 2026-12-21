@@ -1,6 +1,6 @@
 name: Niederschlagsart Radar
 # Holt alle 5 Minuten die DWD-Niederschlagsart (Regen/Schnee/…) und legt sie im Zweig "radar" ab.
-# GitHub startet Zeitpläne nur etwa stündlich zuverlässig, deshalb läuft jeder Start knapp eine Stunde.
+# GitHub startet Zeitpläne unzuverlässig (seit 19.12.2026 teils nur 5-mal am Tag), deshalb läuft jeder Start knapp 6 Stunden.
 on:
   schedule:
     - cron: '2 * * * *'
@@ -11,11 +11,12 @@ permissions:
   contents: write
 concurrency:
   group: radar
-  cancel-in-progress: false
+  # Zeitplan-Starts warten auf den laufenden Durchgang und lösen ihn dann nahtlos ab; nur eine Codeänderung bricht ihn ab
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   hg:
     runs-on: ubuntu-latest
-    timeout-minutes: 62
+    timeout-minutes: 358   # GitHub erlaubt höchstens 360
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q h5py numpy scipy
@@ -24,13 +25,16 @@ jobs:
           git config --global user.name "wetter-bot"
           git config --global user.email "wetter-bot@users.noreply.github.com"
           set +e; mkdir -p /tmp/out
-          for i in $(seq 1 12); do
+          END=$((SECONDS + 345*60))
+          while :; do
+            NEXT=$((SECONDS + 300))
             python3 tools/hg.py /tmp/out; rc=$?
             if [ $rc -eq 0 ]; then
               rm -rf /tmp/br && mkdir /tmp/br && cp /tmp/out/hg.bin /tmp/out/hg.json /tmp/br/
               (cd /tmp/br && git init -q -b radar && git add -A && git commit -qm "Niederschlagsart" \
                 && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar) || echo "Push fehlgeschlagen"
             fi
-            if [ $i -lt 12 ]; then sleep 290; fi
+            [ $NEXT -ge $END ] && break
+            W=$((NEXT - SECONDS)); [ $W -gt 0 ] && sleep $W
           done
           exit 0
