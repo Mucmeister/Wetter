@@ -25,7 +25,7 @@
     if(un && +un[1] + +un[3] + +(un[4]||0) !== +un[2]) add(lab, 'Zählung geht nicht auf: ' + un[0]);
     const sh = [...det.querySelectorAll('.mrow:not(.head):not(.cons) .infl span')].map(x => num(x.innerText));
     if(sh.length){ const s = sh.reduce((a,b)=>a+b,0); if(Math.abs(s - 100) > 3) add(lab, `Anteile ergeben ${s} %`); }
-    if(['snow','snowshower','snowshowernight','sleet'].includes(d.cond.k) && /\bRegen\b/.test(dtx)) add(lab, 'Schnee-Tag, aber „Regen“ im Detail');
+    if(['snow','snowshower','snowshowernight','sleet'].includes(d.cond.k) && /\bRegen\b/.test([...det.querySelectorAll('.mnote')].reduce((t, x) => t.replace(x.innerText, ''), dtx))) add(lab, 'Schnee-Tag, aber „Regen“ im Detail');
     const us = row.querySelector('.unsure'), badge = [...det.querySelectorAll('.sure')].find(x => x.innerText.startsWith('Temperatur'));
     if(us && (!badge || !badge.innerText.endsWith(us.innerText))) add(lab, `Zeile „${us.innerText}“, Detail „${badge ? badge.innerText : '–'}“`);
     const ppEl = row.querySelector('.pp'), pp = ppEl && ppEl.innerText.match(/(\d+)%/); if(pp && (+pp[1] < 0 || +pp[1] > 100)) add(lab, 'Prozent ' + pp[1]);

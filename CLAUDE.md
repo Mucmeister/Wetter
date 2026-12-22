@@ -1,0 +1,39 @@
+# Aussichten – Wetterseite (aussichten.app)
+
+Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Christians wichtigstes Ziel: flüssig, stabil, fehlerfrei.
+
+## Regeln
+- Bei jeder Änderung an der Seite `BUILD` in `app.js` und `version.txt` gleich hochzählen (JJJJ-MM-TT.n). `STATS_VER` nur, wenn sich die Prüfrechnung ändert.
+- Was Christian im Gespräch beauftragt: testen, dann direkt auf `main`. Der tägliche automatische Check arbeitet nur mit Pull Requests.
+- Gewichte und Modelle nur ändern, wenn eine Rückrechnung an der Mehrheit der Orte besser ist. Ergebnis als Kommentar an die Stelle im Code.
+- Neue Datenquellen aus dem Browser: Adresse in der Content-Security-Policy in `index.html` ergänzen, Quelle und Lizenz in der Fußzeile nennen.
+
+## Aufbau
+- `app.js` (Seite), `index.html` (Gerüst, CSS), `sw.js` (Offline), `radar/` (eigene Regenradar-Seite), `tools/` (Sammler und Prüfskripte)
+- Messwerte in `main` unter `data/`: `lmu.json`, `ch`, `hh`, `pt`, `metar` (Nordamerika, Zürich, Lissabon, Italien), `pegel`
+
+## Zweige mit Daten (nicht löschen; ohne Verlauf, werden überschrieben)
+| Zweig | Inhalt | Workflow |
+|---|---|---|
+| `radar` | Niederschlagsart (alle 5 Min.) | `radar.yml` |
+| `live` | LMU-Momentanwert (alle 10 Min.) | `jetzt.yml` |
+| `at` | Österreich (GeoSphere) und Italien: Momentanwerte alle 10 Min., Messreihen Österreich stündlich | `at.yml` |
+| `mosarchiv`, `nowcastarchiv` | Archive für Rückrechnungen | `mosarchiv.yml`, `nowcastarchiv.yml` (aus) |
+| `probe`, `probe2` | Ergebnisse von Testläufen | `hist-check.yml`, `probe*.yml` |
+
+`radar.yml`, `jetzt.yml` und `at.yml` laufen je knapp 6 Stunden. GitHub lässt geplante Starts oft aus, dazwischen können Lücken bis etwa 2 Stunden entstehen. „cancelled“ bei wartenden Starts ist harmlos.
+
+## Datenquellen und Eigenheiten
+- Bright Sky füllt Lücken mit Werten anderer Stationen; die echte Quelle steht in `fallback_source_ids` (→ `bsSource`).
+- Bright-Sky-Radar liefert außerhalb der Reichweite 0 statt „keine Daten“ (→ `inDwdRadar`).
+- Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte.
+- Open-Meteo hat Minuten-, Stunden- und Tageslimits je IP-Adresse: Tests über viele Orte in GitHub Actions laufen lassen.
+
+## Prüfen
+- Live-Seite: `node tools/live-audit.js` (`ONLY=München,Wien` für einzelne Orte), Radarseite: `node tools/radar-check.js`
+- In GitHub Actions: Workflow „Rückblick analysieren“ (`hist-check.yml`) mit `script` und `only`; Ergebnis im Zweig `probe` (`hist.jsonl`, `err.txt`)
+- `eu-check.js` (Österreich/Italien, mit Varianten), `weight-test.js` (Gewichtungsvarianten)
+
+## Offene Prüfungen
+- GeoSphere-Modell in Klagenfurt und Graz (im Dezember 2026 leicht schlechter): 08.01.2027
+- ICON-2I für Italien (`REGION_MODELS`, derzeit aus): 30.01.2027

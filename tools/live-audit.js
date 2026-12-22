@@ -3,7 +3,8 @@ const { chromium } = require('playwright'); const fs = require('fs');
 const AUD = fs.readFileSync(__dirname + '/audit.js', 'utf8');
 const src = fs.readFileSync(__dirname + '/backtest-fetch.py', 'utf8');
 const PLACES = Object.entries(JSON.parse(src.split('PLACES = ')[1].split('\ndef get')[0].replace(/'/g, '"').replace(/\(/g, '[').replace(/\)/g, ']')));
-PLACES.push(['Zugspitze', [47.421, 10.985]], ['Feldberg', [47.874, 8.004]], ['Sylt', [54.910, 8.313]], ['Wien', [48.208, 16.373]], ['Paris', [48.857, 2.352]], ['Zürich', [47.377, 8.540]]);
+PLACES.push(['Zugspitze', [47.421, 10.985]], ['Feldberg', [47.874, 8.004]], ['Sylt', [54.910, 8.313]], ['Wien', [48.208, 16.373]], ['Paris', [48.857, 2.352]], ['Zürich', [47.377, 8.540]],
+  ['Innsbruck', [47.270, 11.390]], ['Salzburg', [47.800, 13.040]], ['Graz', [47.070, 15.440]], ['Bozen', [46.500, 11.350]], ['Mailand', [45.460, 9.190]], ['Rom', [41.900, 12.500]]);
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 (async () => {
   const b = await chromium.launch();
