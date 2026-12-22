@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-22.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-22.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -723,7 +723,8 @@ async function computeAllStats(lat, lon, offSec, tz){
   const u = urls(lat, lon), offH = Math.round(offSec/3600);
   const [prev, el] = await Promise.all([getJSONRetry(u.prev, 30000), getJSONRetry(u.elev, 15000).catch(() => null)]);
   const e = el && el.elevation ? el.elevation.filter(v => v!=null) : null;
-  const elev = e && e.length ? e[0] : null;
+  // Höhe des Ortes; scheitert die Höhenabfrage (z. B. Open-Meteo-Limit), die Höhe aus der Vorhersage-Antwort – sonst fiele die Höhenprüfung der Station weg
+  const elev = e && e.length ? e[0] : (prev && typeof prev.elevation === 'number' ? prev.elevation : null);
   const sd = e && e.length > 3 ? Math.sqrt(mean(e.map(v => (v - mean(e))**2))) : 0;
   const hilly = sd > 100;
   let station = null;
