@@ -1,14 +1,16 @@
-// Prüft Österreich und Italien mit dem echten App-Code (über den Workflow „Rückblick analysieren“, script=eu-check.js): Vergleichsstation, Messwert „Jetzt“,
+// Prüft Österreich, Italien und die Schweiz mit dem echten App-Code (über den Workflow „Rückblick analysieren“, script=eu-check.js): Vergleichsstation, Messwert „Jetzt“,
 // Warnungen, Kurzfristvorhersage, Browser-Fehler – und ob ein zusätzliches Regionalmodell die Vorhersage verbessert (Varianten, Trefferbilanz 30 Tage).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
 const ROOT = path.join(__dirname, '..'), APP = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
 const AUD = fs.readFileSync(path.join(__dirname, 'audit.js'), 'utf8');
 const AT = [['Wien',48.21,16.37],['Linz',48.30,14.29],['Salzburg',47.80,13.04],['Innsbruck',47.27,11.39],['Graz',47.07,15.44],['Klagenfurt',46.62,14.31],['Bregenz',47.50,9.75],['Kitzbühel',47.45,12.39]];
 const IT = [['Bozen',46.50,11.35],['Verona',45.44,10.99],['Mailand',45.46,9.19],['Venedig',45.44,12.33],['Bologna',44.49,11.34],['Florenz',43.77,11.25],['Rom',41.90,12.50],['Neapel',40.85,14.27],['Palermo',38.12,13.36]];
+const CH = [['Burgdorf',47.057,7.627],['Bern',46.948,7.447],['Zürich',47.377,8.540],['Basel',47.558,7.588],['Luzern',47.050,8.309],['St. Gallen',47.424,9.377],
+  ['Genf',46.204,6.143],['Lausanne',46.520,6.633],['Neuenburg',46.990,6.931],['Lugano',46.004,8.951],['Chur',46.850,9.532],['Sitten',46.233,7.360],['Schaffhausen',47.696,8.635],['Winterthur',47.500,8.724]];
 const DE = [['Garmisch',47.492,11.096],['Hilden',51.168,6.939],['München',48.15,11.57]];
 // Varianten: aktueller Stand (mit Regionalmodell für Tag 0–1) und ohne Regionalmodell
 const ANK = "const REGION_MODELS = [\n", OFF = [[ANK, ANK + "];\nconst REGION_OFF = [\n"]];
-const VAR = {AT: {base: [], ohne: OFF}, IT: {base: [], ohne: OFF}, DE: {base: []}};
+const VAR = {AT: {base: [], ohne: OFF}, IT: {base: [], ohne: OFF}, CH: {base: [], ohne: OFF}, DE: {base: []}};
 if(!APP.includes(ANK)){ console.error('Anker fehlt'); process.exit(1); }
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if(p.endsWith('/')) p += 'index.html';
@@ -16,7 +18,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
     r.writeHead(200, {'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.html') ? 'text/html' : p.endsWith('.json') ? 'application/json' : 'application/octet-stream'}); r.end(d); }); }).listen(8099);
 (async () => {
   const b = await chromium.launch(), cache = new Map();
-  for(const [reg, L] of [['AT', AT], ['IT', IT], ['DE', DE]]) for(const [name, lat, lon] of L.filter(p => !only.length || only.includes(p[0]) || only.includes(reg))) for(const [vk, reps] of Object.entries(VAR[reg])){
+  for(const [reg, L] of [['AT', AT], ['IT', IT], ['CH', CH], ['DE', DE]]) for(const [name, lat, lon] of L.filter(p => !only.length || only.includes(p[0]) || only.includes(reg))) for(const [vk, reps] of Object.entries(VAR[reg])){
     const ctx = await b.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true, timezoneId:'Europe/Berlin', locale:'de-DE', serviceWorkers:'block'});
     let src = APP; for(const [a, c] of reps) src = src.replace(a, () => c);
     await ctx.route('**/app.js*', r => r.fulfill({status:200, contentType:'text/javascript', body: src}));

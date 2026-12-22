@@ -70,7 +70,11 @@ const ALL_MODELS = [...MODELS, {id:WN.id, name:'Google WeatherNext', by:'Google 
 // 30 Tage, Messwerte GeoSphere bzw. Flughäfen): Österreich, 7 Orte: Fehler morgen im Mittel −5 % (Kitzbühel 1,49° → 1,35°, Bregenz 1,04° → 0,92°),
 // in 3 Tagen +0,7 % → nur Tag 0–1 (Nachprüfung mit eingebautem Modell, 8 Orte: Tag 1 im Mittel −4 %, schlechter nur Klagenfurt +1,4 %).
 // Italien (ICON-2I), 7 Orte, erst 15 Tage Flughafen-Messwerte: Tag 1 gemischt (Florenz −3 %, Venedig +4 %, Mittel ±0) → vorerst aus; neu prüfen ab Ende Januar 2027.
+// Schweiz (ICON-CH2 der MeteoSchweiz, 2,1 km; ICON-CH1 hat bei Open-Meteo keine früheren Läufe), Rückrechnung 22.12.2026 mit tools/eu-check.js, 13 Orte mit
+// MeteoSchweiz-Stationen, 29 Tage: Fehler morgen 1,070° → 1,061° (−0,8 %), besser an 10 von 13 Orten (St. Gallen −3,9 %, Genf −2,6 %, Burgdorf −0,5 %;
+// schlechter Schaffhausen +1,4 %, Chur +0,4 %, Sitten +0,2 %); in 3 Tagen 1,269° → 1,227°, besser an 8 von 13; Regentreffer unverändert (Basel nicht auswertbar).
 const REGION_MODELS = [
+  {id:'meteoswiss_icon_ch2',        name:'ICON-CH2',     by:'Schweiz · MeteoSchweiz', ki:false, prior:0.90, only:'d1', area:(a, o) => isSwitzerland(a, o)},
   {id:'geosphere_seamless',         name:'GeoSphere',    by:'Österreich · C-LAEF', ki:false, prior:0.90, only:'d1', area:(a, o) => isAustria(a, o)},
   {id:'italia_meteo_arpae_icon_2i', name:'ICON-2I',      by:'Italien · ItaliaMeteo', ki:false, prior:0.90, only:'d1', area:(a, o) => false && isItaly(a, o)},
 ];
@@ -89,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-21.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-22.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -214,7 +218,10 @@ const ITALY = [[6.62,45.12],[7.00,45.90],[7.86,45.92],[8.44,46.46],[8.90,45.95],
   [14.30,42.40],[15.00,42.00],[16.18,41.90],[15.90,41.45],[17.20,41.10],[18.00,40.65],[18.52,40.13],[18.35,39.80],[17.20,40.40],[16.50,39.75],[17.15,39.40],[16.06,37.92],
   [15.65,38.00],[15.65,38.25],[16.20,38.95],[15.70,39.90],[15.28,40.03],[14.30,40.55],[13.75,41.25],[12.40,41.70],[11.10,42.40],[10.50,42.95],[10.30,43.55],[9.85,44.05],
   [8.75,44.40],[8.20,43.95],[7.75,43.75],[7.53,43.76],[7.60,44.17],[6.85,44.50]];
+// Schweiz mit Liechtenstein (gleiche Genauigkeit; geprüft: Lörrach, Konstanz, Waldshut, Bregenz, Feldkirch, Como, Domodossola, Annemasse, Pontarlier liegen außerhalb)
+const SWISS = [[5.96,46.13],[6.12,46.14],[6.23,46.31],[6.80,46.40],[6.80,46.13],[7.00,45.92],[7.86,45.92],[8.44,46.46],[8.90,45.95],[9.03,45.83],[9.29,46.50],[9.90,46.35],[10.05,46.45],[10.05,46.62],[10.47,46.55],[10.47,46.86],[10.10,46.85],[9.87,47.00],[9.60,47.06],[9.53,47.27],[9.56,47.54],[9.18,47.66],[8.87,47.70],[8.57,47.81],[8.40,47.62],[7.59,47.59],[7.20,47.45],[7.00,47.50],[6.85,47.35],[6.75,47.06],[6.43,46.92],[6.37,46.71],[6.10,46.45]];
 const isAustria = (lat, lon) => inPoly(lat, lon, AUSTRIA);
+const isSwitzerland = (lat, lon) => inPoly(lat, lon, SWISS);
 const isItaly = (lat, lon) => inPoly(lat, lon, ITALY) || (lat > 36.6 && lat < 38.3 && lon > 12.4 && lon < 15.65) || (lat > 38.85 && lat < 41.3 && lon > 8.1 && lon < 9.85);
 const AT_DATA = 'https://raw.githubusercontent.com/Mucmeister/wetter/at/';   // eigener Zweig, gefüllt von tools/update-at.js
 const GEO_API = 'https://dataset.api.hub.geosphere.at/v1/';

@@ -37,6 +37,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 ## Offene Prüfungen
 - GeoSphere-Modell in Klagenfurt und Graz (im Dezember 2026 leicht schlechter): 08.01.2027
 - ICON-2I für Italien (`REGION_MODELS`, derzeit aus): 30.01.2027
+- ICON-CH2 für die Schweiz (seit 22.12.2026 an, Tag 0–1; Gewinn nur −0,8 %, schlechter in Schaffhausen, Chur, Sitten): mit `eu-check.js`, `only=CH` gegen Variante `ohne` nachprüfen am 22.01.2027
 - Italien genauer (wartet auf Christians Freigabe): Radar-DPC des Zivilschutzes (Doku dpc-radar.readthedocs.io, CC BY-SA, ohne Konto) liefert Radarregen `SRI` (5 Min.), Regen je Stunde `SRT1` und eine Temperaturkarte `TEMP` aus rund 2600 Stationen (stündlich). Erst gegen `data/metar/LI*.json` prüfen, dann einbauen.
 - Bozen: Der Flughafen meldet von 23 bis 5 Uhr UTC nichts, deshalb fehlt dort die Trefferbilanz.
 - Lücken der Sammler `radar`, `live`, `at` zwischen zwei Läufen (wartet auf Freigabe): Folgelauf am Ende selbst starten, braucht `actions: write`.
