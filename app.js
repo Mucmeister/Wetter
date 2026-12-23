@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -2524,16 +2524,12 @@ $('#q').oninput = () => {
     }catch(e){ if(mySeq === qSeq) $('#results').innerHTML = '<div>Suche nicht erreichbar – bitte erneut versuchen</div>'; }
   }, 280);
 };
-// Teilen: Link auf diesen Ort + kurze Zusammenfassung; ohne Teilen-Menü in die Zwischenablage
+// Teilen: nur die App (kein Ort, kein Wetter) mit einem kurzen Satz; ohne Teilen-Menü in die Zwischenablage
 function toast(msg){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); }
 $('#btnShare').onclick = async () => {
-  const p = state.place || {}, R = state.res;
-  const url = `${location.origin}${location.pathname}?ort=${encodeURIComponent(p.name || '')}&lat=${(+p.lat).toFixed(2)}&lon=${(+p.lon).toFixed(2)}`;
-  let text = `Wetter für ${p.name || 'diesen Ort'}`;
-  try { if(R){ const c = nowCond(R), d0 = R.days[0], d1 = R.days[1];
-    text += `: jetzt ${r0(R.curObs ? R.curObs.t : R.cur.temp)}°, ${c.txt}. Heute ${r0(d0.tmin)}° bis ${r0(d0.tmax)}°, morgen ${r0(d1.tmin)}° bis ${r0(d1.tmax)}°, ${d1.cond.txt.toLowerCase()}.`; } } catch(e){}
+  const url = 'https://aussichten.app/', text = 'Aussichten: viele Wetterdienste, eine Vorhersage. Geprüft an echten Messwerten.';
   try {
-    if(navigator.share){ await navigator.share({title: `Wetter ${p.name || ''}`.trim(), text, url}); return; }
+    if(navigator.share){ await navigator.share({title: 'Aussichten', text, url}); return; }
     await navigator.clipboard.writeText(text + '\n' + url); toast('Link kopiert');
   } catch(e){ if(e && e.name !== 'AbortError') toast('Teilen nicht möglich'); }
 };
