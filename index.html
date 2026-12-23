@@ -11,7 +11,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#11171c">
+<meta name="theme-color" content="#0c2029">
 <meta name="format-detection" content="telephone=no">
 <title>Aussichten – Wettervorhersage</title>
 <meta name="description" content="Vergleicht viele Wetterdienste, prüft sie an echten Messwerten und zeigt dir die zuverlässigste Vorhersage. Mit Regenradar und Warnungen.">
@@ -446,6 +446,67 @@ html{background:#11171c}
 .days .ic .amt{font-size:10.5px;font-weight:500;color:var(--fg3);white-space:nowrap}
 .days .ic .amt.gst{color:#e7c27e;font-weight:600}
 .days .ic.maybe .pl,.days .ic.maybe .amt:not(.gst){opacity:.62}
+
+/* ===== Gestaltung seit 24.12.2026: heller, größere Schrift, Hintergrund nach Wetter und Tageszeit (Petrol & Messing) ===== */
+body{--fg:#fff;--fg2:rgba(255,255,255,.92);--fg3:#d5e4f3;--card:rgba(8,38,80,.34);--line:rgba(255,255,255,.18)}
+.card{border-color:rgba(255,255,255,.12);border-radius:18px}
+.card h3,.rain2h .rhead{color:#d5e4f3;font-size:14px;letter-spacing:0;text-transform:none;border-bottom:0;padding-bottom:4px}
+.card h3 svg{width:17px;height:17px;opacity:1}
+.hero{padding:6px 0 18px}.hero .place{font-size:32px}.hero .cond{font-size:23px}.hero .temp{font-weight:300}
+.feel{font-size:18px}
+.hero .daybox{border-top:0;margin-top:8px;padding:10px 18px;background:var(--card);border-radius:18px}
+.hero .dlbl{font-size:14px;text-transform:none;letter-spacing:0}
+.hl2{display:flex;gap:16px;font-size:22px;font-weight:600;align-items:center;justify-content:center}
+.hl2 i{font-style:normal;font-weight:500;margin-right:2px;color:#d5e4f3}.hl2 .w{color:#c4e6ff}
+.hl2 .sunsym{width:20px;height:20px;vertical-align:-3px}.hl2 svg.drop{width:12px;height:17px;vertical-align:-2px;margin-right:4px}
+.updated{font-size:14px;margin-top:8px}
+.note{font-size:17px;border-bottom:0;padding-bottom:4px}
+.hc .t{font-size:17px}.hc svg{width:34px;height:34px}.htemp text{font-size:17px}.hc.out{opacity:.85}
+.hrain text.pr{font-size:13px;fill:#c4e6ff}.hwl .rl em{font-size:13px;color:#d5e4f3}
+.al b{font-size:17px}.al span{font-size:15px}
+.tw{font-weight:500;margin-left:2px}
+.card h3 .dsw button{font-size:13.5px;color:#fff;padding:7px 9px}.card h3 .dsw button.on{background:#fff;color:#174a80}
+.days .row{grid-template-columns:58px 36px 50px 38px minmax(0,1fr) 38px;font-size:20px;padding:9px 14px;min-height:54px}
+.days .ic svg{width:36px;height:36px}
+.pc{font-size:16px;font-weight:700;color:#c4e6ff;white-space:nowrap;text-align:center;line-height:1.1}.pc small{display:block;font-size:12px}
+.nt{display:inline-flex;align-items:center;gap:2px}.days svg.msym{width:17px;height:17px}.days .pc svg.drop{width:9px;height:13px;margin:0}
+.days .mn{color:#d5e4f3}.bar{height:7px;background:rgba(0,0,0,.28)}
+.tsec{font-size:17px;color:#fff;text-transform:none;letter-spacing:0;margin:10px 4px 8px}
+.tile .v{font-size:32px;margin-top:2px;font-weight:500}.tile .s{font-size:16px;margin-top:3px}.tile .v.aqv{font-size:26px;margin-top:4px}
+.sunv{font-size:22px!important}
+.chip{font-size:15px;padding:9px 13px}.plegend,.mapbar{font-size:15px}.teaser{font-size:16px!important}.foot{font-size:13px}
+.iconbtn{background:rgba(8,38,80,.34);width:42px;height:42px}
+.tw{font-size:14px;color:#d5e4f3;padding:2px 16px 0;margin:0}.card h3{white-space:nowrap}
+.updated,.tsec{color:#fff}.rain2h{background:rgba(0,20,50,.25)}.rain2h .rlab{font-size:16px;color:#fff;margin:2px 0 6px}.rain2h .ax{font-size:14px;color:#d5e4f3}
+/* eigene Farbwelt: Petrol & Messing */
+:root,body{--bg1:#0d5566;--bg2:#267c8a}
+body.overcast,body.rain{--bg1:#35505a;--bg2:#4f6e78}
+body.snow{--bg1:#3f606b;--bg2:#557680}
+body.night,body.night.overcast,body.night.rain,body.night.snow{--bg1:#0c2029;--bg2:#1f414c}
+body{--card:rgba(0,32,42,.38);--fg3:#dbe8e8}
+body.night{--card:rgba(255,255,255,.075)}
+.card h3,.rain2h .rhead,.hc.nd .t{color:#f6d592}
+.hl2 i,.tw,.days .mn,.rain2h .ax,.hwl .rl em{color:#dbe8e8}
+.card h3 .dsw button.on{color:#0d4552}.iconbtn{background:rgba(0,32,42,.38)}
+.usp{all:unset;cursor:pointer;display:inline-block;margin-top:12px;font-size:16px;font-weight:600;color:#f6d592;white-space:nowrap}.usp i{font-style:normal;margin-left:6px}
+.updated{margin-top:3px}
+.tile{padding:0 14px 12px}.grid .card h3{padding-left:14px;padding-right:14px}.tile .s{font-size:15px}
+.note{font-size:16px}.rain2h .rlab{font-size:15px}.teaser{font-size:15px!important}.days .row{min-height:50px;padding-top:7px;padding-bottom:7px}
+
+.days .row{grid-template-columns:64px 36px 50px 38px minmax(0,1fr) 38px}.days .row.pm{grid-template-columns:64px 36px minmax(0,1fr) 74px}
+.days .row.past{margin:6px 6px 4px;padding:7px 8px;font-size:18px;color:#fff}.days .row.past .ic svg{width:32px;height:32px}
+.days .nightrain{font-size:12.5px;color:#f6d592}.days .nightrain.unsure{color:#ffe0a0}.pc.mm small{font-weight:600}
+.days .ptot{font-size:16px;color:#c4e6ff}.days .ptot .amt,.days .ptot .dry,.legend .lg2{font-size:13.5px;color:#dbe8e8}.legend{font-size:14px}.legend.lt{color:#fff}
+.dcap,.mnote,.hint{font-size:13px}.aqax{font-size:11.5px}.kv,.dline{font-size:14px}
+#pAQ .dcap{font-size:12.5px}.feel,.measured{color:#fff}.measured{font-size:13px}.fogn{font-size:14px;color:#f6d592}
+html{background:#0c2029}
+@media (max-width:374px){.tile .s,.rain2h .rlab{font-size:14px}.measured{font-size:12px}.hl2{font-size:20px;gap:12px}.hero .daybox{padding:10px 12px}}
+.hl2 span{white-space:nowrap}
+.days.neg .row:not(.pm){grid-template-columns:62px 32px 46px 42px minmax(0,1fr) 42px;column-gap:3px;font-size:18px}.days.neg .row:not(.pm) .ic svg{width:32px;height:32px}
+.hwl{height:16px}.hwl .rl em{line-height:16px}.days .row.past{font-size:17px!important}.days .row.past .ic svg:not(.drop){width:28px;height:28px}
+/* sehr schmal (Anzeigezoom „Größerer Text“) */
+@media (max-width:345px){.tile .s,.note,.rain2h .rlab,.teaser{font-size:13px!important}.al b{font-size:14px}.al span{font-size:12px}.hl2{font-size:18px;gap:10px}.hl2 span{white-space:nowrap}.hero .daybox{padding:8px 12px}.tile .v{font-size:28px}
+.card h3 .dsw button{font-size:12px;padding:7px 6px}.days .row{grid-template-columns:56px 30px 44px 34px minmax(0,1fr) 34px;font-size:17px}.days .ic svg{width:30px;height:30px}.pc{font-size:14px}.days .row.pm{grid-template-columns:56px 30px minmax(0,1fr) 66px}}
 </style>
 </head>
 <body>

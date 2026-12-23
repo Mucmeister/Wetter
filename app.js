@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-22.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1374,7 +1374,7 @@ function sunPossible(R, day, k){
   const isToday = day.d === R.now.slice(0,10);
   const note = R.sunlessDays >= 2 && v >= 1 ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen – Auflösung des Hochnebels unsicher`
              : isToday && R.sunObsName && +R.now.slice(11,13) >= 10 ? '<br>bisher gemessen, Rest Vorhersage' : '';
-  return `${exp} von ${Math.round(max)} h möglichen${note}`;
+  return `${exp.replace(' h ', '\u00a0h ')} von ${Math.round(max)}\u00a0h möglichen${note}`;
 }
 // Taupunkt (Magnus-Formel) und Luftdruck-Tendenz
 function dewTxt(c){
@@ -1389,7 +1389,7 @@ function presTxt(R){
   const d = b.pres - a.pres, dd = (d > 0 ? '+' : '−') + Math.abs(Math.round(d)) + ' hPa in 3 h';
   const p = b.pres, high = p >= 1025, low = p <= 1000;
   // Faustregel Drucktendenz: unter 1,5 hPa in 3 h kaum Änderung, ab 3,5 hPa rasche Änderung
-  if(Math.abs(d) < 1.5) return `gleichbleibend<br>${high ? 'Hochdruck, ruhiges Wetter' : low ? 'Tiefdruck, eher unbeständig' : 'keine große Wetteränderung'}`;
+  if(Math.abs(d) < 1.5) return `→ gleichbleibend${high ? '<br>Hochdruck' : low ? '<br>Tiefdruck' : ''}`;
   if(d > 0) return `steigt (${dd})<br>${d >= 3.5 ? 'Wetter beruhigt sich deutlich' : 'Wetter beruhigt sich'}`;
   return `fällt (${dd})<br>${d <= -3.5 ? 'rasche Wetteränderung, oft mit Wind' : high ? 'Hochdruck lässt nach' : 'Wetter wird wechselhafter'}`;
 }
@@ -1401,6 +1401,7 @@ function standTxt(R){
   return `Stand der Vorhersage: ${day}${hm} Uhr · abgerufen ${new Date(state.fetched||Date.now()).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`;
 }
 const sunHrs = h => h < 0.5 ? 'kaum Sonne' : `${Math.round(h)} h Sonne`;
+const MOONSYM = '<svg class="msym" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></svg>';
 const DROPSYM = '<svg class="drop" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 1C5 1 1 6.2 1 9a4 4 0 0 0 8 0C9 6.2 5 1 5 1z" fill="currentColor"/></svg>';
 const SUN = '#ffd23f', CLOUD='#fff', DARK='#c9d3df', DROP='#5ec2ff', MOONC='#e9eefc';
 function icon(k, n){
@@ -1461,13 +1462,12 @@ function render(place, R){
     const l = (d.tmin-gMin)/span*100, w = (d.tmax-d.tmin)/span*100;
     const grad = `linear-gradient(90deg, ${tempColor(d.tmin)}, ${tempColor(d.tmax)})`;
     const dot = i===0 && !afterWin && c.temp!=null ? `<b style="left:calc(${clamp((c.temp-gMin)/span*100,0,100)}% - 4.5px)"></b>` : '';
-    const pp = rainCell(d) + (d.gmax >= 50 ? `<span class="amt gst">Böen ${r0(d.gmax)}&nbsp;km/h</span>` : '');
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : '';
     if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d, i)}</div>
       <div class="detail" id="det${i}"></div>`;
-    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div><div class="ic${d.pprob < 0.5 ? " maybe" : ""}">${icon(d.cond.k, d.cond.n)}${pp}</div>
+    return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div><div class="ic">${icon(d.cond.k, d.cond.n)}</div><div class="pc">${pct(d) >= 20 ? `${pct(d)} %` : d.nightP >= 1 ? `<span class="nt" role="img" aria-label="nachts Niederschlag">${MOONSYM}${DROPSYM}</span>` : ''}${d.gmax >= 50 ? `<small>Böen ${r0(d.gmax)}</small>` : ''}</div>
       <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
       <div class="detail" id="det${i}"></div>`;
   }).join('');
@@ -1489,11 +1489,11 @@ function render(place, R){
     ${feelLine(c)}
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
-      <div class="hl">H: ${r0(hlDay.tmax)}°  T: ${r0(hlDay.tmin)}°${hlDay.sunH!=null ? `<span class="sun">${SUNSYM}${sunHrs(hlDay.sunH)}</span>` : ''}</div>
+      <div class="hl2"><span><i>↑</i>${r0(hlDay.tmax)}°</span><span><i>↓</i>${r0(hlDay.tmin)}°</span>${hlDay.sunH!=null ? `<span>${SUNSYM}${Math.round(hlDay.sunH)} h</span>` : ''}<span class="w">${DROPSYM}${pct(hlDay)} %</span></div>
       ${R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1) ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
     </div>
     ${vsYesterday(R, hlDay, afterWin)}
-    <div class="sub">Aus ${R.avail.length} Vorhersagen kombiniert</div>
+    <button class="usp" id="usp">Aus ${R.avail.length} Vorhersagen kombiniert<i>›</i></button>
     <div class="updated">${updatedTxt()}</div>
   </div>
 
@@ -1511,22 +1511,22 @@ function render(place, R){
   <div class="card">
     <h3>${svgCal()} 10 Tage<span class="dsw"><button data-m="t" class="${dmode() === 't' ? 'on' : ''}">Temperatur</button><button data-m="p" class="${dmode() === 'p' ? 'on' : ''}">Niederschlag</button></span></h3>
     ${dmode() === 'p' ? `<div class="legend">${DROPSYM} Niederschlag 0–24 Uhr, Menge pro Tag<span class="lg2">Helles Feld 8–20 Uhr · <b class="lc r">Regen</b> <b class="lc sl">Schneeregen</b> <b class="lc sn">Schnee</b> · blass = unsicher</span></div>`
-      : `<div class="legend lt">Tageswerte für 8–20 Uhr<span class="lg2">Blasse Balkenenden: so weit könnte die Temperatur abweichen</span></div>`}
-    <div class="days">${dmode() === 'p' ? histPRow(R) : histRow(R, gMin, gMax)}${days}</div>
+      : '<div class="legend tw">Tageswerte 8–20 Uhr</div>'}
+    <div class="days${gMin <= -9.5 ? ' neg' : ''}">${dmode() === 'p' ? histPRow(R) : histRow(R, gMin, gMax)}${days}</div>
   </div>
 
   <div class="tsec">Jetzt</div>
   <div class="grid">
-    <div class="card tap" data-p="pWind"><h3>Wind<i class="chev">›</i></h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
-    <div class="card"><h3>Luftfeuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
+    <div class="card tap" data-p="pWind"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3"/></svg> Wind<i class="chev">›</i></h3><div class="tile"><div class="v">${r0(c.wind)} <span style="font-size:16px">km/h</span>${c.wdir != null && c.wind >= 2 ? windArrow(c.wdir) : ''}</div><div class="s">${c.wdir != null && c.wind >= 2 ? `aus ${dirName(c.wdir)}<br>` : ''}Böen bis ${r0(c.gust)} km/h</div></div></div>
+    <div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg> Feuchte</h3><div class="tile"><div class="v">${r0(c.rh)} %</div><div class="s">${dewTxt(c)}</div></div></div>
     <div class="card xpanel gfull" id="pWind"><h3>Wind · nächste 36 Stunden</h3>${hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+36), {first: 'Jetzt', icons: false, wind: true, temp: false, rain: false})}</div>
-    <div class="card"><h3>Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? `${Math.round(c.pres)} <span style="font-size:16px">hPa</span>` : '–'}</div><div class="s">${presTxt(R)}</div></div></div>
+    <div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/></svg> Luftdruck</h3><div class="tile"><div class="v">${c.pres != null ? `${Math.round(c.pres)} <span style="font-size:16px">hPa</span>` : '–'}</div><div class="s">${presTxt(R)}</div></div></div>
     ${AQN ? aqTile(AQN) + aqPanel(AQN) : ''}
   </div>
   <div class="tsec">${afterWin ? 'Morgen' : 'Heute'}</div>
   <div class="grid">
-    ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3>Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: <span style="white-space:nowrap">${(hlDay.pprob||0) < 0.5 ? 'vielleicht ' : ''}${fmt1(pToday)} mm</span></div></div></div>`}
-    <div class="card"><h3>Sonne</h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
+    ${pDay < 0.05 && (hlDay.pprob||0) < 0.15 ? '' : `<div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg> Niederschlag</h3><div class="tile"><div class="v">${fmt1(pDay)} mm</div><div class="s">ganzer Tag<br>8–20 Uhr: <span style="white-space:nowrap">${(hlDay.pprob||0) < 0.5 ? 'vielleicht ' : ''}${fmt1(pToday)} mm</span></div></div></div>`}
+    <div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg> Sonne</h3><div class="tile"><div class="v sunv">${sunRS}</div><div class="s">${sunPossible(R, hlDay, sd)}</div></div></div>
   </div>
 
 
@@ -1540,7 +1540,7 @@ function render(place, R){
       <button class="chip" data-l="sat">Satellit</button>
       <button class="chip" data-l="flash">Blitze</button>
       <span class="plegend"><i style="background:linear-gradient(90deg,#62d6ff,#1466c8)"></i>Regen <i style="background:linear-gradient(90deg,#ffb0de,#cc2f93)"></i>Schnee <i style="background:linear-gradient(90deg,#d3c2ff,#6340c9)"></i>Schneeregen</span>
-      <span style="margin-left:auto">Radar: DWD (nur Deutschland) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellit: EUMETSAT · Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
+      <span style="margin-left:auto">Karte © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap</a></span>
     </div>
   </div>
 
@@ -1566,13 +1566,14 @@ function render(place, R){
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
   Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by === 'GeoSphere Austria' ? '<a href="https://data.hub.geosphere.at/">GeoSphere Austria</a> (Data Hub, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
-  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky) · Karte © OpenStreetMap-Mitwirkende<br>
+  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky, Radar nur Deutschland) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellitenbild: EUMETSAT · Karte © OpenStreetMap-Mitwirkende<br>
   Luftqualität, Pollen &amp; UV: Copernicus Atmosphere Monitoring Service (CAMS, Europäische Union) über Open-Meteo<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst, GitHub (gesammelte Messwerte), in und um Österreich bei GeoSphere Austria und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
   ${standTxt(R)}</div>`;
 
   document.querySelectorAll('.days .row[data-i]').forEach(r => r.onclick = () => toggleDetail(+r.dataset.i));
+  { const u = $('#usp'); if(u) u.onclick = () => { const h = $('#howToggle'); if(!h) return; if(!h.parentElement.classList.contains('open')) h.click(); h.scrollIntoView({behavior:'smooth'}); }; }
   document.querySelectorAll('.dsw button').forEach(b => b.onclick = e => { e.stopPropagation(); if(dmode() === b.dataset.m) return;
     store.set('wx:dmode', b.dataset.m); const y = window.scrollY; render(state.place, state.res); window.scrollTo(0, y); });
   const hr = document.querySelector('.days .row.past'); if(hr) hr.onclick = () => toggleHist();
@@ -1594,8 +1595,8 @@ function histRow(R, gMin, gMax){
   // Symbol aus Messwerten: Niederschlag (Schnee bei Höchstwert unter 1°) oder gemessene Sonne; sonst bewölkt
   const r = o.rain, sun = d.d === yest ? R.ySun : null;
   const k = r != null && r >= 0.5 ? (o.tmax < 1 ? 'snow' : 'rain') : sun == null ? 'cloud' : sun >= 7 ? 'sun' : sun >= 4 ? 'mostlysun' : sun >= 1.5 ? 'partly' : 'cloud';
-  const rain = r != null && r >= 0.1 ? `<span class="pl">${DROPSYM}${fmt1(r)} mm</span>` : '';
-  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen<i class="chev">›</i></div></div><div class="ic">${icon(k, 1)}${rain}</div>
+  const rain = r != null && r >= 0.1 ? `${fmt1(r)}<small>mm</small>` : '';
+  return `<div class="row past"><div class="d">${d.d === yest ? 'Gestern' : WD[new Date(d.d+'T12:00:00Z').getUTCDay()]}<div class="nightrain">gemessen<i class="chev">›</i></div></div><div class="ic">${icon(k, 1)}</div><div class="pc mm">${rain}</div>
     <div class="mn">${r0(o.tmin)}°</div><div class="bar"><i style="left:${l}%;width:${w}%;background:linear-gradient(90deg,${tempColor(o.tmin)},${tempColor(o.tmax)})"></i></div><div class="mx">${r0(o.tmax)}°</div></div>
     <div class="detail" id="detH"></div>`;
 }
@@ -1745,7 +1746,7 @@ function dayDetail(d, i){
 function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, clouds = false, temp = true, rain = true, icons = true} = {}){
   const n = hours.length; if(!n) return '';
   const gid = 'tg' + (hourChart.k = (hourChart.k || 0) + 1);
-  const W = n*cw, HT = 58, HR = 26, x = j => j*cw + cw/2;
+  const W = n*cw, HT = 58, HR = 30, x = j => j*cw + cw/2;
   const T = hours.map(h => h.temp), lo = hours.map(h => h.temp != null && h.tq ? h.temp + h.tq[0] : h.temp), hi = hours.map(h => h.temp != null && h.tq ? h.temp + h.tq[1] : h.temp);
   const vals = [...T, ...lo, ...hi].filter(v => v != null); if(!vals.length) return '';
   let mn = Math.min(...vals), mx = Math.max(...vals); if(mx - mn < 4){ const c = (mx+mn)/2; mn = c - 2; mx = c + 2; }
@@ -1758,17 +1759,17 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, c
   // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 2 mm/h), Farbe nach Art, Zahl = mm; unsichere Stunden blasser
   const bars = hours.map((h,j) => { const v = h.prcp || 0; if(v < 0.05 || (h.pr != null && h.pr < 0.2)) return '';
     const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
-    const bh = Math.max(2, Math.sqrt(Math.min(v, 2)/2)*(HR - 9)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
+    const bh = Math.max(2, Math.sqrt(Math.min(v, 2)/2)*(HR - 14)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
     const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
-    return `<rect x="${x(j) - 9}" y="${(HR - 10 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
+    return `<rect x="${x(j) - 9}" y="${(HR - 14 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
     // „17 Uhr“ statt „17“; um Mitternacht (nicht am Anfang) der neue Wochentag, damit der Tageswechsel erkennbar ist
-    const newDay = j > 0 && hh === 0, lab = j === 0 && first ? first : newDay ? WD[new Date(h.t.slice(0,10) + 'T12:00Z').getUTCDay()] : `${hh}<small>Uhr</small>`;
+    const newDay = j > 0 && hh === 0, lab = j === 0 && first ? first : newDay ? WD[new Date(h.t.slice(0,10) + 'T12:00Z').getUTCDay()] : `${hh}`;
     return `<div class="hc ${out[j] ? 'out' : ''}${newDay ? ' nd' : ''}" style="width:${cw}px"><div class="t">${lab}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
   return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
     ${temp ? '' : '<!--'}<svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
       <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>${temp ? '' : '-->'}
-    ${rain && bars ? `<div class="hwl hrl"><span class="rl"><em>Niederschlag in mm</em></span></div><svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 10}" y2="${HR - 10}" class="base"/>${bars}</svg>` : ''}
+    ${rain && bars ? `<div class="hwl hrl"><span class="rl"><em>Niederschlag in mm</em></span></div><svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 14}" y2="${HR - 14}" class="base"/>${bars}</svg>` : ''}
     ${wind ? windRow(hours, cw) : ''}${clouds ? cloudRows(hours, cw) : ''}</div></div>`;
 }
 
@@ -1836,14 +1837,8 @@ function vsYesterday(R, hlDay, afterWin){
   return `<div class="vsy">${d === 0 ? `ähnlich warm wie ${word}` : `${Math.abs(d)}° ${d > 0 ? 'wärmer' : 'kälter'} als ${word}`}</div>`;
 }
 
-// Niederschlag in der 10-Tage-Liste: Menge + Verlauf; unsicher (< 50 %) → „vielleicht“ und blasser, keine Prozentwerte
-function rainCell(d){
-  // Temperaturansicht kompakt: nur die Menge 8–20 Uhr (unsicher → blass); Verlauf und Worte stehen in der Niederschlagsansicht.
-  // Fällt tagsüber nichts, nachts aber ≥ 1 mm: Menge mit „nachts“.
-  if(d.psum >= 0.1 && d.pprob != null && d.pprob >= 0.15) return `<span class="pl">${DROPSYM}${fmt1(d.psum)} mm</span>`;
-  if(d.nightP != null && d.nightP >= 1) return `<span class="pl">${DROPSYM}${fmt1(d.nightP)} mm</span><span class="amt">nachts</span>`;
-  return '';
-}
+// Wahrscheinlichkeit für mindestens 0,5 mm zwischen 8 und 20 Uhr, auf 10 % gerundet (Wunsch Christian 23.12.2026)
+const pct = d => Math.round((d.pprob||0)*10)*10;
 
 // Regenbalken: nur sichtbar, wenn in den nächsten 2 Stunden laut Radar Regen fällt
 function rainChart(R){
@@ -1851,25 +1846,22 @@ function rainChart(R){
   const now = Date.now(), fr = NC.frames.filter(f => f.ms >= now - 5*60e3 && f.ms <= now + 120*60e3);
   const ch = NC.change();
   if(fr.length < 6 || !(NC.rateNow >= 0.1 || (ch && ch.wet))) return '';
-  // Skala in mm pro Stunde, passt sich an die stärkste Stunde an (0,5 … 50 mm/h)
-  const W = 300, H = 70, L0 = 0, R0 = 34, top = 8, bw = (W - L0 - R0)/fr.length;
-  const mx = Math.max(...fr.map(f => f.mm*12)), top_ = [0.5, 1, 2, 5, 10, 20, 50].find(v => v >= mx) || 50;
-  const y = v => H - Math.min(1, v/top_)*(H - top);
+  // Balkenhöhe mit fester Skala (Wurzel, voll bei 10 mm/h) ohne Achse: leichter Regen bleibt niedrig, keine Scheingenauigkeit
+  const W = 300, H = 46, L0 = 0, R0 = 0, top = 4, bw = (W - L0 - R0)/fr.length;
+  const mx = Math.max(...fr.map(f => f.mm*12));
+  const y = v => H - Math.min(1, Math.sqrt(v/10))*(H - top);
   // Farbe nach Niederschlagsart: jetzt gemessen, später nach vorhergesagter Temperatur
-  const PCOL = {Regen:'#7fb8e6', Schnee:'#ff9fd6', Schneeregen:'#b49bff', Niederschlag:'#a9c3da', Graupel:'#ffd447', Hagel:'#ffa43d', 'gefrierender Regen':'#45e285'};
+  const PCOL = {Regen:'#a9dcff', Schnee:'#ff9fd6', Schneeregen:'#b49bff', Niederschlag:'#a9c3da', Graupel:'#ffd447', Hagel:'#ffa43d', 'gefrierender Regen':'#45e285'};
   const used = new Set();
   const bars = fr.map((f,i) => { const v = f.mm*12; if(v <= 0) return ''; const h = Math.max(1.5, H - y(v));
     const P = f.ms <= now + 20*60e3 ? ptypeAt(R, R.nowIdx, true) : ptypeAt(R, R.nowIdx + Math.round((f.ms - now)/3600e3));
     used.add(P.noun);
     return `<rect x="${(L0 + i*bw + 0.8).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${(bw-1.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${PCOL[P.noun] || '#7fb8e6'}"/>`; }).join('');
   const kinds = [...used].filter(k => k !== 'Regen' || used.size > 1);
-  const nf = v => v.toLocaleString('de-DE');
-  // Hilfslinien mit Beschriftung inkl. Einheit rechts über der Linie (Diagramm beginnt ganz links)
-  const grid = [top_, top_/2].map(v => `<line x1="0" x2="${W-R0+2}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(243,238,228,.16)" stroke-dasharray="2 3"/><text x="${W}" y="${y(v)+3.5}" text-anchor="end" class="gl">${nf(v)} mm</text>`).join('')
-    + `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
+  const grid = `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
   const word = mx < 2.5 ? 'leicht' : mx < 10 ? 'mäßig' : 'kräftig';           // Einteilung wie beim DWD
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">Niederschlag bis ${nf(Math.round(mx*10)/10)} mm pro Stunde (${word})${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
+  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${{leicht:'Leichter',mäßig:'Mäßiger',kräftig:'Kräftiger'}[word]} Niederschlag${ch ? ` ${ch.wet ? 'ab' : 'bis'} etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
     <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
 }
 
@@ -2137,10 +2129,10 @@ function aqTile(Q){
   for(let j = i+1; j <= i+24 && j < A.time.length; j++){ const w = A.european_aqi[j]; if(w == null) continue;
     const kj = aqClass(w); if(kj !== k){ nxt = `${aqWhen(Q, j).replace(' gegen ', ' ab etwa ')} ${AQ_CL[kj][1]}`; break; } }
   const cause = k >= 2 ? aqCause(A, i) : null;
-  return `<div class="card tap" data-p="pAQ"><h3>Luftqualität<i class="chev">›</i></h3><div class="tile">
+  return `<div class="card tap" data-p="pAQ"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c0-9 6-14 16-15 0 10-5 15-13 14M4 20c3-5 6-7 10-9"/></svg> Luft<i class="chev">›</i></h3><div class="tile">
     <div class="v aqv" style="color:${cl[2]}">${cl[1]}</div>
     <div class="aqbar">${AQ_CL.map(c => `<i style="background:${c[2]}"></i>`).join('')}<b style="left:calc(${pos.toFixed(1)}% - 2px)"></b></div>
-    <div class="s">${[cause ? `vor allem ${cause}` : '', nxt || 'bleibt so bis morgen'].filter(Boolean).join('<br>')}</div></div></div>`;
+    <div class="s">${[cause ? `vor allem ${cause}` : '', nxt || '→ gleichbleibend'].filter(Boolean).join('<br>')}</div></div></div>`;
 }
 function aqPanel(Q){
   const {A, i} = Q, n = Math.min(48, A.time.length - i), W = 300, H = 56, bw = W/n;
@@ -2235,7 +2227,7 @@ function makeSummary(R){
   else if(R.NC){
     const ch = R.NC.change();
     const P0 = ptypeAt(R, R.nowIdx, true);
-    if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.verb}${ch ? `, voraussichtlich bis etwa ${ch.at} Uhr` : ''}`;
+    if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.noun}${ch ? ` bis etwa ${ch.at} Uhr` : ''}`;
     else if(ch && ch.wet) s = `Laut Radar trocken, ${ch.light ? 'leichter ' + P0.fall : P0.noun} ${atHour(ch.at)}`;
     else s = 'Laut Radar trocken in den nächsten 2 Stunden';
     const later = R.hourly.slice(R.nowIdx+3, R.nowIdx+12).find(h => h.pr>=0.5 && h.prcp>=0.2);
@@ -2266,7 +2258,7 @@ function feelsOf(c){
 // „Gefühlt −6° · Wind lässt es kälter wirken“ – nur wenn die gefühlte Temperatur mindestens 2° abweicht
 function feelLine(c){
   const f = feelsOf(c); if(f == null || c.temp == null || Math.abs(f - c.temp) < 2) return '';
-  return `<div class="feel">Gefühlte Temperatur ${r0(f)}°</div>`;
+  return `<div class="feel">Gefühlt ${r0(f)}°</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svgCal = () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
