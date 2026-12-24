@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1321,6 +1321,9 @@ function snowFrac(h){
   if(h.temp != null){ if(h.temp >= 3) f = Math.min(f, 0.1); else if(h.temp <= -1) f = Math.max(f, 0.9); }
   return f;
 }
+// Stärke von Niederschlag, überall gleich (DWD-Einteilung in mm je Stunde): Regen mäßig ab 2,5, stark ab 10; Schnee mäßig ab 1, stark ab 5
+const strength = (mmh, snow) => mmh >= (snow ? 5 : 10) ? 2 : mmh >= (snow ? 1 : 2.5) ? 1 : 0;
+const STRONG = ['Leichter', 'Mäßiger', 'Starker'];
 function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, stratus, sf}){
   const snow = sf != null ? sf >= 0.7 : temp!=null && temp < 1;
   const pr = Math.round(pprob*10)/10;               // so wie die Prozentzahl angezeigt wird
@@ -1330,8 +1333,8 @@ function condition({cloud, psum, pprob, thunder, fog, temp, isDay, hourly, strat
   const n = hourly ? (psum < 0.5 ? 1 : psum < 2.5 ? 2 : 3) : (psum < 2 ? 1 : psum < 8 ? 2 : 3);
   if(thunder >= 0.3 && (pprob>=0.35)) return {k:'thunder', txt:'Gewitter'};
   if(wet && !snow && (sf != null ? sf >= 0.3 : temp!=null && temp < 2)) return {k:'sleet', txt:'Schneeregen'};   // um 1–2 °C: wie bei der Niederschlagsart (Schnee oder Regen offen)
-  if(wet) return snow ? {k:'snow', txt: psum>(hourly?1.5:8)? 'Starker Schneefall':'Schnee'}
-                      : {k:'rain', n, txt: psum>(hourly?2.5:10)? 'Starker Regen' : psum<(hourly?0.5:2) ? 'Leichter Regen' : 'Regen'};
+  if(wet) return snow ? {k:'snow', txt: hourly ? STRONG[strength(psum, true)] + ' Schneefall' : psum > 8 ? 'Starker Schneefall' : 'Schnee'}
+                      : {k:'rain', n, txt: hourly ? STRONG[strength(psum)] + ' Regen' : psum > 10 ? 'Starker Regen' : psum < 2 ? 'Leichter Regen' : 'Regen'};
   if(showers) return snow ? {k: isDay ? 'snowshower' : 'snowshowernight', txt:'Schneeschauer möglich'} : {k: isDay ? 'showers' : 'showersnight', n: Math.min(n, 2), txt:'Schauer möglich'};
   if(fog >= 0.4) return {k:'fog', txt:'Nebel'};
   if(stratus && cloud != null && cloud >= 70) return {k:'cloud', txt:'Hochnebel'};
@@ -1859,9 +1862,12 @@ function rainChart(R){
     return `<rect x="${(L0 + i*bw + 0.8).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${(bw-1.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${PCOL[P.noun] || '#7fb8e6'}"/>`; }).join('');
   const kinds = [...used].filter(k => k !== 'Regen' || used.size > 1);
   const grid = `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
-  const word = mx < 2.5 ? 'leicht' : mx < 10 ? 'mäßig' : 'kräftig';           // Einteilung wie beim DWD
+  // gleiche Einteilung wie im Kopf; wird es später stärker als jetzt, beides nennen (das Ende steht im Satz darüber)
+  const snowNow = ptypeAt(R, R.nowIdx, true).noun === 'Schnee', sMax = strength(Math.max(mx, NC.rateNow), snowNow), sNow = NC.rateNow >= 0.1 ? strength(NC.rateNow, snowNow) : sMax;
+  const word = sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} Niederschlag`
+    : `${STRONG[sMax]} Niederschlag${ch ? ` ${ch.wet ? 'ab' : 'bis'} etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${{leicht:'Leichter',mäßig:'Mäßiger',kräftig:'Kräftiger'}[word]} Niederschlag${ch ? ` ${ch.wet ? 'ab' : 'bis'} etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
+  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${word}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
     <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
 }
 
@@ -2070,12 +2076,12 @@ function nowCond(R){
   const radarWet = R.NC && R.NC.rateNow >= 0.1, wet = radarWet || ['rain','showers','showersnight','snow','snowshower','snowshowernight'].includes(hc.k);
   if(!wet || hc.k === 'thunder') return hc;
   const P = ptypeAt(R, R.nowIdx, true), rate = radarWet ? R.NC.rateNow : (c.prcp || 0);
-  const st = rate < 0.5 ? 'Leichter ' : rate >= 4 ? 'Starker ' : '';
+  const st = STRONG[strength(rate, P.noun === 'Schnee')] + ' ';
   if(P.noun === 'Schnee') return {k:'snow', txt: st + 'Schneefall'};
   if(P.noun === 'Schneeregen') return {k:'sleet', txt:'Schneeregen'};
   if(P.noun === 'gefrierender Regen') return {k:'rain', n:1, txt:'Gefrierender Regen – Glätte!'};
   if(P.noun === 'Graupel' || P.noun === 'Hagel') return {k:'snowshower', txt: P.noun};
-  if(P.noun === 'Regen') return ['rain','showers','showersnight'].includes(hc.k) ? hc : {k:'rain', n: rate < 0.5 ? 1 : rate < 2.5 ? 2 : 3, txt: st + 'Regen'};
+  if(P.noun === 'Regen') return !radarWet && ['rain','showers','showersnight'].includes(hc.k) ? hc : {k:'rain', n: rate < 0.5 ? 1 : rate < 2.5 ? 2 : 3, txt: st + 'Regen'};
   return ['rain','showers','showersnight','snow','snowshower','snowshowernight'].includes(hc.k) ? {...hc, txt:'Niederschlag'} : {k:'rain', n:1, txt:'Niederschlag'};
 }
 // wenn die gemessene Niederschlagsart nachträglich eintrifft: Text, Symbol und Satz anpassen
@@ -2410,14 +2416,33 @@ let loading = false, loadSeq = 0;
 // Fehlermeldungen verständlich auf Deutsch
 function errText(e){
   const m = String((e && e.message) || e || '');
-  if(/limit exceeded|too many requests|429/i.test(m)) return 'Der Wetterdienst (Open-Meteo) hat gerade zu viele Abfragen erhalten. Bitte in einigen Minuten erneut versuchen.';
-  if(/failed to fetch|networkerror|load failed|network/i.test(m) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'Keine Verbindung zum Wetterdienst. Bitte Internetverbindung prüfen.';
-  if(/timeout|abort|zeitüberschreitung/i.test(m)) return 'Der Wetterdienst antwortet gerade nicht. Bitte gleich erneut versuchen.';
+  if(/limit exceeded|too many requests|429/i.test(m)) return 'Der Wetterdienst (Open-Meteo) hat gerade zu viele Abfragen erhalten.';
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return 'Keine Internetverbindung.';
+  if(/failed to fetch|networkerror|load failed|network/i.test(m)) return 'Der Wetterdienst ist gerade nicht erreichbar.';
+  if(/timeout|abort|zeitüberschreitung/i.test(m)) return 'Der Wetterdienst antwortet gerade nicht.';
   return 'Daten konnten nicht geladen werden (' + m.slice(0, 120) + ').';
 }
+// Laden gescheitert und nichts gespeichert: von selbst neu versuchen, mit wachsenden Pausen (Sekunden). Bei „zu viele Abfragen“ gleich 5 Minuten warten.
+const RETRY_S = [10, 20, 40, 60, 120, 300];
+let retryT = null, failN = 0, failKey = '';
+function stopRetry(){ clearInterval(retryT); retryT = null; }
+function planRetry(e){
+  stopRetry();
+  const limit = e && (e.status === 429 || /limit exceeded|too many requests/i.test(String(e.message)));
+  const end = Date.now() + (limit ? 300 : RETRY_S[Math.min(failN++, RETRY_S.length - 1)])*1000;
+  const tick = () => {
+    const s = Math.ceil((end - Date.now())/1000), el = $('#retryTxt'), off = navigator.onLine === false;
+    if(el) el.textContent = off ? 'Sobald du wieder online bist, geht es von selbst weiter.' : s > 0 ? `Neuer Versuch in ${s > 90 ? Math.ceil(s/60) + ' Minuten' : s + (s === 1 ? ' Sekunde' : ' Sekunden')}` : 'Neuer Versuch …';
+    if(s <= 0 && !off && !document.hidden && !loading) load();
+  };
+  retryT = setInterval(tick, 1000); tick();
+}
 async function load(force){
-  const my = ++loadSeq; loading = true;
+  const my = ++loadSeq; loading = true; stopRetry();
   const p = state.place;
+  if(failKey !== p.lat + ',' + p.lon){ failN = 0; failKey = p.lat + ',' + p.lon; }
+  if($('#retryTxt')){ $('#retryTxt').textContent = 'Neuer Versuch läuft …'; $('#retryBtn').style.visibility = 'hidden'; }
+  const slow = setTimeout(() => { const l = $('#app').querySelector('.loading'); if(my === loadSeq && l) l.insertAdjacentHTML('beforeend', '<div class="slow">Der Wetterdienst antwortet langsam.<br>Einen Moment noch …</div>'); }, 8000);
   const shown = $('#app').querySelector('.hero .place');
   // beim Wischen weiter unten auf der Seite: alten Inhalt gedämpft stehen lassen, danach an derselben Stelle weiterlesen
   const keep = state.keepScroll; state.keepScroll = null;
@@ -2427,7 +2452,7 @@ async function load(force){
     const data = await loadAll(p.lat, p.lon, force);
     if(my !== loadSeq) return;                      // inzwischen wurde ein anderer Ort gewählt
     { const mc = store.get(`wxm:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`); if(mc && mc.d && Date.now() - mc.t < 30*60e3) data.mos = mc.d; }
-    state.fetched = Date.now();
+    state.fetched = Date.now(); failN = 0; clearTimeout(slow);
     const show = d => {
       state.warn = '';
       if(state.stale) state.warn = 'Die Vorhersage ließ sich gerade nicht laden – du siehst den Stand von ' + whenTxt(state.dataTime) + ' Uhr. Zum Aktualisieren nach unten ziehen.';
@@ -2457,8 +2482,12 @@ async function load(force){
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
     ]);
   }catch(e){
-    if(my === loadSeq) $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">${esc(errText(e))}<br>Zum erneuten Versuch nach unten ziehen.</div>`;
-  }finally{ if(my === loadSeq){ loading = false; ptrDone(); $('#app').classList.remove('switching'); } }
+    if(my === loadSeq){
+      state.res = null;   // sonst könnten Daten des vorigen Ortes unter dem neuen Namen erscheinen
+      $('#app').innerHTML = `<div class="hero"><div class="place">${esc(p.name)}</div></div><div class="err">${esc(errText(e))}<div id="retryTxt"></div><button id="retryBtn">Jetzt versuchen</button></div>`;
+      $('#retryBtn').onclick = () => load(); planRetry(e);
+    }
+  }finally{ clearTimeout(slow); if(my === loadSeq){ loading = false; ptrDone(); $('#app').classList.remove('switching'); } }
 }
 const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 // Zeitpunkt eines Datenstands: heute nur Uhrzeit, sonst mit Tag („gestern 14:05“, „Dienstag 14:05“)
@@ -2554,13 +2583,14 @@ function alertBox(msg){ state.warn = msg; if(state.res) render(state.place, stat
 document.addEventListener('visibilitychange', () => {
   if(document.hidden) return;
   checkUpdate();
+  if(retryT) return;      // Fehleranzeige: der Zähler startet den neuen Versuch selbst
   if(state.fetched && Date.now()-state.dataTime > CACHE_MIN*60e3) load();
   else { const u = document.querySelector('.updated'); if(u) u.textContent = updatedTxt(); }
 });
-window.addEventListener('online', () => { if(state.stale) load(true); });
+window.addEventListener('online', () => { if(state.stale || retryT) load(true); });
 window.addEventListener('pageshow', e => { if(e.persisted && state.fetched && Date.now()-state.dataTime > CACHE_MIN*60e3 && !loading) load(); });
 setInterval(() => {
-  if(document.hidden || !state.fetched) return;
+  if(document.hidden || !state.fetched || retryT) return;
   if(Date.now() - state.dataTime > CACHE_MIN*60e3 && !loading) load();
   else { const u = document.querySelector('.updated'); if(u) u.textContent = updatedTxt(); }
 }, 60e3);
