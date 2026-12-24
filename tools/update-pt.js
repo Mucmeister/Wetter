@@ -29,7 +29,14 @@ const r1 = v => v == null ? null : Math.round(v*10)/10;
 (async () => {
   fs.mkdirSync(DIR, {recursive: true});
   const [obs, list] = await Promise.all([getJSON(`${BASE}/observations.json`), getJSON(`${BASE}/stations.json`)]);
-  if(!obs || !list){ console.log('keine Daten von IPMA'); process.exit(1); }
+  if(!obs || !list){
+    // Einzelne IPMA-Aussetzer sind harmlos (IPMA liefert 24 Stunden, wir holen alle 2 Stunden): nur warnen,
+    // solange der letzte erfolgreiche Abruf jünger als 12 Stunden ist; danach als Fehler melden.
+    let age = Infinity;
+    try{ age = (Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')).updated)) / 3600e3; }catch(e){}
+    if(age < 12){ console.log(`::warning::keine Daten von IPMA, letzter Abruf vor ${age.toFixed(1)} h – nächster Lauf holt nach`); process.exit(0); }
+    console.log('keine Daten von IPMA', isFinite(age) ? `(letzter Abruf vor ${age.toFixed(1)} h)` : ''); process.exit(1);
+  }
   const index = [];
   for(const st of STATIONS){
     const f = list.find(x => String(x.properties.idEstacao) === st.id);
