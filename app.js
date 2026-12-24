@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1569,7 +1569,7 @@ function render(place, R){
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
   Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by === 'GeoSphere Austria' ? '<a href="https://data.hub.geosphere.at/">GeoSphere Austria</a> (Data Hub, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
-  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky, Radar nur Deutschland) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellitenbild: EUMETSAT · Karte © OpenStreetMap-Mitwirkende<br>
+  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky, Radar nur Deutschland) · Hochwasser: Hochwassernachrichtendienst Bayern (Datenquelle: Bayerisches Landesamt für Umwelt, <a href="https://www.lfu.bayern.de/">www.lfu.bayern.de</a>), Pegelonline (WSV) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellitenbild: EUMETSAT · Karte © OpenStreetMap-Mitwirkende<br>
   Luftqualität, Pollen &amp; UV: Copernicus Atmosphere Monitoring Service (CAMS, Europäische Union) über Open-Meteo<br>
   <details style="margin:8px auto 6px;max-width:460px;text-align:left"><summary style="text-align:center;cursor:pointer">Datenschutz</summary>
   <div style="margin-top:6px;line-height:1.5">Diese Seite hat keinen eigenen Server und speichert nichts über dich. Favoriten und zuletzt gesuchte Orte bleiben nur auf deinem Gerät. Für die Wetterdaten fragt dein Gerät direkt bei Open-Meteo, Bright Sky (Daten des Deutschen Wetterdienstes), dem DWD-Kartendienst, GitHub (gesammelte Messwerte), in und um Österreich bei GeoSphere Austria und OpenStreetMap an; nur wenn du „Standort“ antippst, auch bei BigDataCloud für den Ortsnamen. Diese Dienste sehen dabei deine IP-Adresse und den gesuchten Ort, auf etwa 1 km gerundet. Gehostet bei GitHub Pages.</div></details>
@@ -1872,7 +1872,24 @@ function rainChart(R){
 }
 
 // Warnungen: in Deutschland (DWD) und Österreich (GeoSphere) amtlich, sonst eigene Hinweise aus den Modellen
-function warnBlock(R){
+// Amtliche Hochwasserwarnungen Bayern (tools/update-hochwasser.js, Zweig „live“); Zuordnung über die Kreisnummer aus der Warngebiets-Kennung des DWD
+async function loadFlood(){
+  const j = await getJSON('https://raw.githubusercontent.com/Mucmeister/wetter/live/hochwasser.json?t=' + Math.floor(Date.now()/3e5), 6000);
+  const list = Object.entries(j.offices || {}).flatMap(([id, a]) => a.map(w => ({...w, id}))), key = JSON.stringify(list), changed = !state.flood || state.flood.key !== key;
+  state.flood = {key, list};
+  return changed && list.length > 0;
+}
+function floodBlock(R){
+  const c = String((R.alerts && R.alerts.location && R.alerts.location.warn_cell_id) || '');
+  if(!state.flood || c.length !== 9 || c.slice(1, 3) !== '09') return '';
+  const kreis = +c.slice(3, 6), now = Date.now(), fmtT = iso => { const d = new Date(iso); return WD[d.getDay()] + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
+  const L = {1:['minor','Vorwarnung Hochwasser','Mit steigenden Wasserständen ist zu rechnen.'], 2:['moderate','Hochwasserwarnung','Flüsse und Bäche können über die Ufer treten.'], 3:['severe','Hochwasserwarnung für bebaute Gebiete','Auch Häuser und Straßen können überflutet werden.']};
+  return state.flood.list.filter(w => w.ids.includes(kreis) && Date.parse(w.until) > now && L[w.level]).sort((a,b) => b.level - a.level).slice(0, 2).map(w => { const [cls, t, tx] = L[w.level];
+    return `<div class="warn ${cls}"><b>⚠︎ ${t}</b><small>HND Bayern · ${Date.parse(w.from) > now ? 'ab ' + fmtT(w.from) + ' ' : ''}bis ${fmtT(w.until)} · antippen für Details</small>
+      <div class="more">${tx} Gilt für ${esc(w.area)}.${w.issued ? ` Ausgegeben am ${fmtT(w.issued)} Uhr vom ${esc(w.office)}.` : ''}\n\n<a href="https://www.hnd.bayern.de/warnungen?id=${+w.id}&amp;warnungstyp=wwa" target="_blank" rel="noopener">Amtlichen Warntext lesen</a></div></div>`; }).join('');
+}
+function warnBlock(R){ return floodBlock(R) + wetterWarn(R); }
+function wetterWarn(R){
   const fmtT = iso => { const d = new Date(iso); return WD[d.getDay()] + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
   const A = R.alerts && R.alerts.alerts;
   if(A){
@@ -2479,6 +2496,7 @@ async function load(force){
       (radarEng && radarEng.place(), null),
       data.mos ? null : loadMOS(p.lat, p.lon, data.fc && data.fc.elevation).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
       loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
+      loadFlood().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
     ]);
   }catch(e){

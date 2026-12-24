@@ -16,7 +16,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 | Zweig | Inhalt | Workflow |
 |---|---|---|
 | `radar` | Niederschlagsart (alle 5 Min.) | `radar.yml` |
-| `live` | LMU-Momentanwert (alle 10 Min.) | `jetzt.yml` |
+| `live` | LMU-Momentanwert (alle 10 Min.), amtliche Hochwasserwarnungen Bayern (alle 20 Min., `tools/update-hochwasser.js`) | `jetzt.yml` |
 | `at` | Österreich (GeoSphere) und Italien: Momentanwerte alle 10 Min., Messreihen Österreich stündlich | `at.yml` |
 | `mosarchiv`, `nowcastarchiv` | Archive für Rückrechnungen | `mosarchiv.yml`, `nowcastarchiv.yml` (aus) |
 | `probe`, `probe2` | Ergebnisse von Testläufen | `hist-check.yml`, `probe*.yml` |
@@ -28,6 +28,8 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - Bright-Sky-Radar liefert außerhalb der Reichweite 0 statt „keine Daten“ (→ `inDwdRadar`).
 - Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte.
 - Open-Meteo hat Minuten-, Stunden- und Tageslimits je IP-Adresse: Tests über viele Orte in GitHub Actions laufen lassen.
+
+- Hochwasserwarnungen (HND Bayern): Die Warntexte sind urheberrechtlich geschützt, deshalb nur Stufe, Gebiet und Gültigkeit übernehmen und verlinken.
 
 ## Prüfen
 - Live-Seite: `node tools/live-audit.js` (`ONLY=München,Wien` für einzelne Orte), Radarseite: `node tools/radar-check.js`

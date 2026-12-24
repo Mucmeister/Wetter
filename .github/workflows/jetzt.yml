@@ -1,12 +1,12 @@
-name: Aktueller Messwert LMU
+name: Aktueller Messwert LMU und Hochwasserwarnungen
 # GitHub startet Zeitpläne unzuverlässig (seit 19.12.2026 teils nur 5-mal am Tag). Deshalb läuft jeder Start knapp 6 Stunden
-# und holt dabei alle 10 Minuten den aktuellen Wert.
+# und holt dabei alle 10 Minuten den aktuellen Wert, jedes zweite Mal auch die amtlichen Hochwasserwarnungen Bayerns.
 on:
   schedule:
     - cron: '7 * * * *'
   workflow_dispatch:
   push:
-    paths: ['tools/lmu-now.js', '.github/workflows/jetzt.yml']
+    paths: ['tools/lmu-now.js', 'tools/update-hochwasser.js', '.github/workflows/jetzt.yml']
 permissions:
   contents: write
 concurrency:
@@ -21,16 +21,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 20}
-      - name: Alle 10 Minuten Messwert holen und im Zweig "live" ablegen
+      - name: Alle 10 Minuten Messwert und Warnungen holen und im Zweig "live" ablegen
         run: |
           git config --global user.name "wetter-bot"
           git config --global user.email "wetter-bot@users.noreply.github.com"
-          set +e; END=$((SECONDS + 345*60))
+          set +e; END=$((SECONDS + 345*60)); N=0
+          # letzten Stand übernehmen, damit nach einem Neustart nichts fehlt, falls eine Quelle gerade nicht antwortet
+          git fetch -q --depth=1 origin live
+          for f in now.json hochwasser.json; do git show FETCH_HEAD:$f > $f 2>/dev/null || rm -f $f; done
           while :; do
-            NEXT=$((SECONDS + 600))
-            if node tools/lmu-now.js; then
-              rm -rf /tmp/live && mkdir /tmp/live && cp now.json /tmp/live/
-              (cd /tmp/live && git init -q -b live && git add now.json && git commit -qm "Aktueller Messwert" \
+            NEXT=$((SECONDS + 600)); NEU=0
+            node tools/lmu-now.js && NEU=1
+            if [ $((N % 2)) -eq 0 ]; then node tools/update-hochwasser.js && NEU=1; fi
+            N=$((N + 1))
+            if [ $NEU -eq 1 ]; then
+              rm -rf /tmp/live && mkdir /tmp/live
+              for f in now.json hochwasser.json; do [ -f $f ] && cp $f /tmp/live/; done
+              (cd /tmp/live && git init -q -b live && git add . && git commit -qm "Aktuelle Werte" \
                 && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live) || echo "Push fehlgeschlagen"
             fi
             [ $NEXT -ge $END ] && break
