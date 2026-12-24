@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1487,15 +1487,14 @@ function render(place, R){
     <div class="place-row"><div class="place">${esc(place.name)}</div><button class="star ${isFav(place)?'on':''}" id="star" aria-label="Favorit">${isFav(place)?'★':'☆'}</button></div>
     ${favDots(place)}
     <div class="temp">${r0(c.temp)}°</div>
-    ${R.curObs ? `<div class="measured">${R.curObs.t.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1}).replace("-","−")}° gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}${R.curObs.dist >= 1 ? `<br>(${fmt1(R.curObs.dist)} km ${R.curObs.fromYou ? 'von dir' : 'vom Ortszentrum'}, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`})` : `, ${R.curObs.age < 2 ? 'gerade eben' : `vor ${Math.round(R.curObs.age)} Min.`}`}</div>` : ''}
-    <div class="cond">${hc.txt}</div>
+    ${measuredLine(R.curObs)}
     ${feelLine(c)}
+    <div class="cond">${hc.txt}</div>
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
       <div class="hl2"><span><i>↑</i>${r0(hlDay.tmax)}°</span><span><i>↓</i>${r0(hlDay.tmin)}°</span>${hlDay.sunH!=null ? `<span>${SUNSYM}${Math.round(hlDay.sunH)} h</span>` : ''}<span class="w">${DROPSYM}${pct(hlDay)} %</span></div>
       ${R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1) ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
     </div>
-    ${vsYesterday(R, hlDay, afterWin)}
     <button class="usp" id="usp">Aus ${R.avail.length} Vorhersagen kombiniert<i>›</i></button>
     <div class="updated">${updatedTxt()}</div>
   </div>
@@ -1559,6 +1558,7 @@ function render(place, R){
     <div class="explain">
       <p><b>Fehler:</b> So weit lag die Vorhersage hier in den letzten 4 Wochen im Schnitt daneben (Temperatur für den nächsten Tag, nach Ortskorrektur).</p>
       <p><b>Anteil:</b> wie stark die Vorhersage in die App-Prognose eingeht. In den ersten Tagen zählt die Mischung, die hier zuletzt am besten traf, getrennt für Tag und Nacht. Ab Tag 4 zählt je zur Hälfte diese örtliche Mischung und die langfristig beste Gewichtung für Deutschland (vorn ECMWF AIFS). Das traf in der Rückrechnung an 23 Orten besser als jede der beiden allein. „Tag“ meint dabei Stunden ab jetzt: Tag 4 beginnt 4 × 24 Stunden später.</p>
+      ${R.curObs ? `<p><b>Aktuelle Temperatur:</b> ${fmt1(R.curObs.t).replace('-', '−')}°, gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}.</p>` : ''}
       <p><b>Tageswerte</b> gelten für 8–20 Uhr. Tippe auf einen Tag für Details und alle Einzelvorhersagen.</p>
       <p><b>Niederschlagswahrscheinlichkeit und Spannen</b> stammen aus ${Object.values(R.members).reduce((s,m)=>s+m.P.length,0)} leicht variierten Rechenläufen von Google, ECMWF und DWD. Die Sicherheit der Temperatur richtet sich nach der Breite der Spanne, in der 8 von 10 Läufen liegen: bis 1,5° sehr sicher, bis 3° sicher, bis 4,5° etwas unsicher, bis 6° unsicher, darüber sehr unsicher. Beim Niederschlag zählt, wie klar die Wahrscheinlichkeit zu „ja“ oder „nein“ neigt: ab 90 % bzw. bis 10 % sehr sicher, ab 80 %/bis 20 % sicher, ab 65 %/bis 35 % etwas unsicher, dazwischen unsicher.${R.ST && R.ST.elev!=null ? ` Ort auf ${Math.round(R.ST.elev)} m Höhe${R.ST.hilly? '; im bergigen Gelände zählen fein aufgelöste Vorhersagen (ICON-D2, AROME) in den ersten Tagen mehr':''}.`:''}</p>
       <p class="muted">Google WeatherNext liefert keine Archivdaten; es geht mit festem Anteil ein und erhält die durchschnittliche Ortskorrektur der anderen Vorhersagen.</p>
@@ -1828,17 +1828,6 @@ function precipLine(d, di){
     <div class="ptot${word === 'vielleicht' ? ' maybe' : ''}">${total < 0.2 ? '<span class="dry">trocken</span>' : `${fmt1(total)}&nbsp;mm<span class="amt">${word}</span>`}</div>`;
 }
 
-// „3° wärmer als gestern“: heute gegen gestern gemessen (Rückblick), nach 20 Uhr morgen gegen heute
-function vsYesterday(R, hlDay, afterWin){
-  let ref = null, word = 'gestern';
-  if(afterWin){ ref = R.days[0] && R.days[0].tmax; word = 'heute'; }
-  else { const H = R.ST && R.ST.hist, y = H && H.days[H.days.length - 1];
-    const yd = new Date(Date.parse(R.now.slice(0,10) + 'T12:00:00Z') - 864e5).toISOString().slice(0,10);
-    if(y && y.d === yd && y.o) ref = y.o.tmax; }
-  if(ref == null || hlDay.tmax == null) return '';
-  const d = Math.round(hlDay.tmax - ref);
-  return `<div class="vsy">${d === 0 ? `ähnlich warm wie ${word}` : `${Math.abs(d)}° ${d > 0 ? 'wärmer' : 'kälter'} als ${word}`}</div>`;
-}
 
 // Wahrscheinlichkeit für mindestens 0,5 mm zwischen 8 und 20 Uhr, auf 10 % gerundet (Wunsch Christian 23.12.2026)
 const pct = d => Math.round((d.pprob||0)*10)*10;
@@ -1864,8 +1853,10 @@ function rainChart(R){
   const grid = `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
   // gleiche Einteilung wie im Kopf; wird es später stärker als jetzt, beides nennen (das Ende steht im Satz darüber)
   const snowNow = ptypeAt(R, R.nowIdx, true).noun === 'Schnee', sMax = strength(Math.max(mx, NC.rateNow), snowNow), sNow = NC.rateNow >= 0.1 ? strength(NC.rateNow, snowNow) : sMax;
-  const word = sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} Niederschlag`
-    : `${STRONG[sMax]} Niederschlag${ch ? ` ${ch.wet ? 'ab' : 'bis'} etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
+  // Art nennen, wenn sie eindeutig ist („Regen“ ist kürzer und klarer als „Niederschlag“)
+  const what = used.size === 1 && used.has('Regen') ? 'Regen' : used.size === 1 && used.has('Schnee') ? 'Schneefall' : 'Niederschlag';
+  const word = sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} ${what}`
+    : `${STRONG[sMax]} ${what}${ch ? ` ${ch.wet ? 'ab' : 'bis'} ca. ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${word}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
     <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
@@ -2261,9 +2252,6 @@ function makeSummary(R){
   else if(rainH) s = `${ptypeAt(R, rainH.i).noun} wahrscheinlich ${atHour(rainH.t.slice(11,13))}`;
   else if(dry) s = 'In den nächsten 12 Stunden trocken';
   else s = ptypeAt(R, R.nowIdx + 3).noun === 'Schnee' ? 'Vereinzelt Schneeschauer möglich' : 'Vereinzelt Schauer möglich';
-  const tm = R.days[1];
-  if(tm){ const t = tm.cond.txt, noun = /^(Regen|Schnee|Gewitter|Nebel|Hochnebel|Schauer|Schneeschauer|Schneeregen|Graupel|Hagel)/.test(t);
-    s += `. Morgen tagsüber ${r0(tm.tmin)}°\u00a0bis\u00a0${r0(tm.tmax)}°, ${noun ? t : t.charAt(0).toLowerCase() + t.slice(1)}`; }
   const g = R.hourly.slice(R.nowIdx, R.nowIdx+24).reduce((m,h)=>Math.max(m,h.gust||0),0);
   if(g >= 60) s += `. Sturmböen bis ${r0(g)} km/h`;
   return s + '.';
@@ -2278,6 +2266,13 @@ function feelsOf(c){
     const HI = -42.379 + 2.04901523*F + 10.14333127*rh - .22475541*F*rh - .00683783*F*F - .05481717*rh*rh + .00122874*F*F*rh + .00085282*F*rh*rh - .00000199*F*F*rh*rh;
     return Math.max(T, (HI - 32)*5/9); }
   return T;
+}
+// Herkunft der großen Temperatur: gemessen, wie weit weg und wann (Name der Station steht in der Erklärung)
+function measuredLine(o){
+  if(!o) return '';
+  const wo = o.dist < 1 ? (o.fromYou ? 'ganz in deiner Nähe' : 'im Ortszentrum') : `${Math.round(o.dist)} km ${o.fromYou ? 'von dir' : 'vom Ortszentrum'}`;
+  const m = Math.round(o.age);
+  return `<div class="measured">Gemessen ${wo}, ${m < 2 ? 'gerade eben' : `vor ${m} Minuten`}</div>`;
 }
 // „Gefühlt −6° · Wind lässt es kälter wirken“ – nur wenn die gefühlte Temperatur mindestens 2° abweicht
 function feelLine(c){
