@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-24.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1895,7 +1895,8 @@ function warnBlock(R){
   return `<div class="warn hint"><b>Hinweis: ${out.join(' · ')}</b><small>Aus den Wettermodellen, keine amtliche Warnung · antippen</small>
     <div class="more">Für diesen Ort liegen keine amtlichen Warnungen vor, weil die App sie nur für Deutschland und Österreich abruft. Amtliche Warnungen für Europa: meteoalarm.org</div></div>`;
 }
-const cap = t => { t = String(t||'').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+// Warntitel des DWD (GROSSBUCHSTABEN) in normale Schreibweise: Hauptwörter groß, Eigenschaftswörter und Bindewörter klein
+const cap = t => String(t||'').toLowerCase().split(' ').map((w, i) => i && /^(mit|und|oder|vor|von|bis|(extrem|heftig|schwer|stark|leicht|orkanartig|ergiebig|streng|mäßig)(e|er|es|em|en)?)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 // Favoriten
 const favs = () => store.get('wx:favs') || [];
@@ -2227,7 +2228,7 @@ function makeSummary(R){
   else if(R.NC){
     const ch = R.NC.change();
     const P0 = ptypeAt(R, R.nowIdx, true);
-    if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.noun}${ch ? ` bis etwa ${ch.at} Uhr` : ''}`;
+    if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.noun}${ch ? ` bis etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
     else if(ch && ch.wet) s = `Laut Radar trocken, ${ch.light ? 'leichter ' + P0.fall : P0.noun} ${atHour(ch.at)}`;
     else s = 'Laut Radar trocken in den nächsten 2 Stunden';
     const later = R.hourly.slice(R.nowIdx+3, R.nowIdx+12).find(h => h.pr>=0.5 && h.prcp>=0.2);
@@ -2238,7 +2239,7 @@ function makeSummary(R){
   else if(dry) s = 'In den nächsten 12 Stunden trocken';
   else s = ptypeAt(R, R.nowIdx + 3).noun === 'Schnee' ? 'Vereinzelt Schneeschauer möglich' : 'Vereinzelt Schauer möglich';
   const tm = R.days[1];
-  if(tm){ const t = tm.cond.txt, noun = /^(Regen|Schnee|Gewitter|Nebel|Schauer|Schneeschauer|Schneeregen|Graupel|Hagel)/.test(t);
+  if(tm){ const t = tm.cond.txt, noun = /^(Regen|Schnee|Gewitter|Nebel|Hochnebel|Schauer|Schneeschauer|Schneeregen|Graupel|Hagel)/.test(t);
     s += `. Morgen tagsüber ${r0(tm.tmin)}°\u00a0bis\u00a0${r0(tm.tmax)}°, ${noun ? t : t.charAt(0).toLowerCase() + t.slice(1)}`; }
   const g = R.hourly.slice(R.nowIdx, R.nowIdx+24).reduce((m,h)=>Math.max(m,h.gust||0),0);
   if(g >= 60) s += `. Sturmböen bis ${r0(g)} km/h`;
