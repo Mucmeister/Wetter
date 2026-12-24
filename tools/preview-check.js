@@ -4,7 +4,7 @@ const root = path.join(__dirname, '..'), T = {'.html':'text/html','.js':'text/ja
 http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
   fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, {'Content-Type': T[path.extname(f)] || 'text/plain'}); r.end(d); }); }).listen(8125);
 const AUD = fs.readFileSync(__dirname + '/audit.js', 'utf8');
-const P = [['München',48.14,11.58,393],['Hilden',51.17,6.93,360],['Zürich',47.377,8.54,393],['Toronto',43.65,-79.38,360]];
+const P = [['München',48.14,11.58,393],['Rosenheim',47.86,12.12,360],['Weiden',49.68,12.16,360],['Starnberg',48.0,11.34,393],['Hilden',51.17,6.93,393]];
 const _ = [['München',48.14,11.58,393],['Hilden',51.17,6.93,360],['Zürich',47.377,8.54,393],['Toronto',43.65,-79.38,393],['Garmisch-Partenkirchen',47.49,11.09,360]];
 (async () => { const b = await chromium.launch();
   for(const [name, lat, lon, w] of P){
@@ -17,7 +17,7 @@ const _ = [['München',48.14,11.58,393],['Hilden',51.17,6.93,360],['Zürich',47.
       for(let k=0;k<45;k++){ await g.waitForTimeout(2000); if(await g.evaluate(() => !!(typeof state !== 'undefined' && state.res && state.res.ST && state.res.ST.track && document.querySelector('.days')))) break; }
       await g.waitForTimeout(4000); await shot('voll', 1);
       await g.click('#btnShare'); const share = await g.evaluate(() => window.S);
-      const info = await g.evaluate(() => ({build:BUILD, hero:(document.querySelector('.hero')||{}).innerText, past:!!document.querySelector('.row.past'), pct:[...document.querySelectorAll('.days .pc')].map(x=>x.innerText), rain2h:(document.querySelector('.rain2h')||{}).innerText, sw:document.documentElement.scrollWidth}));
+      const info = await g.evaluate(() => ({build:BUILD, warn:[...document.querySelectorAll('.warn')].map(e => e.innerText.replace(/\n/g,' | ')), flood:state.flood && state.flood.list.length, hero:(document.querySelector('.hero')||{}).innerText, past:!!document.querySelector('.row.past'), pct:[...document.querySelectorAll('.days .pc')].map(x=>x.innerText), rain2h:(document.querySelector('.rain2h')||{}).innerText, sw:document.documentElement.scrollWidth}));
       await g.evaluate(() => { state.res.cur.isDay = 1; render(state.place, state.res); }); await g.waitForTimeout(400); await shot('tag');
       for(const r of await g.$$('.days .row')){ try{ await r.click({timeout:2000}); await g.waitForTimeout(120); }catch(e){} }
       const issues = await g.evaluate(AUD); const over = await g.evaluate(() => [...document.querySelectorAll('.card *,.hero *')].filter(e => !e.closest('.hchart,svg,#map,.leaflet-container') && e.children.length === 0 && e.textContent.trim() && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.className + ':' + e.textContent.slice(0,40)).slice(0,8));
