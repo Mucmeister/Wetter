@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-24.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-25.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1453,7 +1453,6 @@ function render(place, R){
   const hlLabel = afterWin ? 'Vorhersage morgen · 8–20 Uhr' : 'Heute · 8–20 Uhr';
 
   // Text-Zusammenfassung
-  const summary = makeSummary(R);
 
   // Stunden: nächste 26 h als Diagramm
   const hrs = hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+26), {first: 'Jetzt'});
@@ -1503,7 +1502,6 @@ function render(place, R){
   ${state.warn ? `<div class="err">${state.warn}</div>`:''}
 
   <div class="card">
-    <div class="note">${summary}</div>
     ${rainChart(R)}
     ${hrs}
   </div>
@@ -1851,11 +1849,12 @@ function rainChart(R){
     return `<rect x="${(L0 + i*bw + 0.8).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${(bw-1.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${PCOL[P.noun] || '#7fb8e6'}"/>`; }).join('');
   const kinds = [...used].filter(k => k !== 'Regen' || used.size > 1);
   const grid = `<line x1="0" x2="${W-R0+2}" y1="${H-0.5}" y2="${H-0.5}" stroke="rgba(243,238,228,.25)"/>`;
-  // gleiche Einteilung wie im Kopf; wird es später stärker als jetzt, beides nennen (das Ende steht im Satz darüber)
+  // gleiche Einteilung wie im Kopf; wird es später stärker als jetzt, beides nennen; hört es bald auf, stattdessen das Ende nennen
   const snowNow = ptypeAt(R, R.nowIdx, true).noun === 'Schnee', sMax = strength(Math.max(mx, NC.rateNow), snowNow), sNow = NC.rateNow >= 0.1 ? strength(NC.rateNow, snowNow) : sMax;
   // Art nennen, wenn sie eindeutig ist („Regen“ ist kürzer und klarer als „Niederschlag“)
   const what = used.size === 1 && used.has('Regen') ? 'Regen' : used.size === 1 && used.has('Schnee') ? 'Schneefall' : 'Niederschlag';
-  const word = sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} ${what}`
+  const word = sNow < sMax && ch && !ch.wet ? `Zeitweise ${STRONG[sMax].toLowerCase()} ${what} bis ${ch.at.replace(/^0/, '')} Uhr`
+    : sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} ${what}`
     : `${STRONG[sMax]} ${what}${ch ? ` ${ch.wet ? 'ab' : 'bis'} ca. ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${word}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
@@ -2098,7 +2097,6 @@ function applyNowCond(){
   const hc = nowCond(R), el = document.querySelector('#hero .cond'); if(el) el.textContent = hc.txt;
   const ni = document.querySelector('.nowi'); if(ni) ni.innerHTML = icon(hc.k, hc.n);
   const rc = document.querySelector('.rain2h'); if(rc){ const h = rainChart(R); if(h) rc.outerHTML = h; }
-  const n = document.querySelector('.note'); if(n) n.innerHTML = makeSummary(R);
 }
 // Kurze Hinweise, nur wenn sie zutreffen – keine Prosa
 // Hochwasser: Pegel, die eine Meldestufe erreicht haben oder laut Vorhersage erreichen (tools/update-pegel.js, meist leere Liste)
@@ -2230,31 +2228,6 @@ function alertsBlock(R, AQ){
     air: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7" stroke-width="2"/>',
     flood: '<path d="M2.5 9c2 0 2-1.5 4-1.5S8.5 9 10.5 9s2-1.5 4-1.5S16.5 9 18.5 9s2-1.5 3-1.5M2.5 14c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5M2.5 19c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5" stroke-width="1.8"/>'};
   return `<div class="card alerts">${out.map(([k, a, b]) => `<div class="al"><svg viewBox="0 0 24 24" fill="none" stroke="${IC[k]}" stroke-linecap="round" stroke-linejoin="round">${SY[k]}</svg><div><b>${a}</b>${b ? `<span>${b}</span>` : ''}</div></div>`).join('')}</div>`;
-}
-function makeSummary(R){
-  const c = R.cur, rest = R.hourly.slice(R.nowIdx, R.nowIdx+12);
-  const rainH = rest.find(h => h.pr>=0.5 && h.prcp>=0.2);
-  const dry = !rest.some(h => h.pr>=0.3 && h.prcp>=0.1);
-  let s = '';
-  if(R.gauge){
-    s = ptypeAt(R, R.nowIdx, true).noun === 'Schnee' ? 'Leichter Schneefall an der LMU-Station gemessen, das Radar sieht ihn nicht' : `${R.gauge.mmh < 0.5 ? 'Nieselregen' : 'Regen'} an der LMU-Station gemessen, das Radar sieht ihn nicht`;
-  }
-  else if(R.NC){
-    const ch = R.NC.change();
-    const P0 = ptypeAt(R, R.nowIdx, true);
-    if(R.NC.rateNow >= 0.1) s = `Laut Radar ${P0.noun}${ch ? ` bis etwa ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
-    else if(ch && ch.wet) s = `Laut Radar trocken, ${ch.light ? 'leichter ' + P0.fall : P0.noun} ${atHour(ch.at)}`;
-    else s = 'Laut Radar trocken in den nächsten 2 Stunden';
-    const later = R.hourly.slice(R.nowIdx+3, R.nowIdx+12).find(h => h.pr>=0.5 && h.prcp>=0.2);
-    if(R.NC.rateNow < 0.1 && !(ch && ch.wet) && later) s += `, danach ${ptypeAt(R, later.i).noun} ${atHour(later.t.slice(11,13))}`;
-  }
-  else if(['rain','thunder','snow','sleet'].includes(nowCond(R).k) || (rainH && rainH.i===R.nowIdx)) s = ptypeAt(R, R.nowIdx, true).it;
-  else if(rainH) s = `${ptypeAt(R, rainH.i).noun} wahrscheinlich ${atHour(rainH.t.slice(11,13))}`;
-  else if(dry) s = 'In den nächsten 12 Stunden trocken';
-  else s = ptypeAt(R, R.nowIdx + 3).noun === 'Schnee' ? 'Vereinzelt Schneeschauer möglich' : 'Vereinzelt Schauer möglich';
-  const g = R.hourly.slice(R.nowIdx, R.nowIdx+24).reduce((m,h)=>Math.max(m,h.gust||0),0);
-  if(g >= 60) s += `. Sturmböen bis ${r0(g)} km/h`;
-  return s + '.';
 }
 // Gefühlte Temperatur: Windchill (bis 10 °C, ab 5 km/h) bzw. Hitzeindex (ab 26 °C, schwül), sonst wie gemessen.
 // Open-Meteos „apparent temperature“ liegt im Winter auch bei Windstille 3–4° zu tief (Formelkonstante) – daher nicht genutzt.

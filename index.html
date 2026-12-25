@@ -79,7 +79,6 @@ body.snow{--bg1:#6f8299;--bg2:#b4c3d4}
 .card h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--fg2);
   padding:12px 16px 8px;display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 .card h3 svg{width:14px;height:14px;opacity:.8}
-.note{font-size:14px;line-height:1.4;padding:10px 16px 12px;border-bottom:1px solid var(--line)}
 .hours{display:flex;overflow-x:auto;padding:10px 6px 12px;scrollbar-width:none}
 .hours::-webkit-scrollbar{display:none}
 .hr{flex:0 0 54px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -459,7 +458,6 @@ body{--fg:#fff;--fg2:rgba(255,255,255,.92);--fg3:#d5e4f3;--card:rgba(8,38,80,.34
 .hl2 i{font-style:normal;font-weight:500;margin-right:2px;color:#d5e4f3}.hl2 .w{color:#c4e6ff}
 .hl2 .sunsym{width:20px;height:20px;vertical-align:-3px}.hl2 svg.drop{width:12px;height:17px;vertical-align:-2px;margin-right:4px}
 .updated{font-size:14px;margin-top:8px}
-.note{font-size:17px;border-bottom:0;padding-bottom:4px}
 .hc .t{font-size:17px}.hc svg{width:34px;height:34px}.htemp text{font-size:17px}.hc.out{opacity:.85}
 .hrain text.pr{font-size:13px;fill:#c4e6ff}.hwl .rl em{font-size:13px;color:#d5e4f3}
 .al b{font-size:17px}.al span{font-size:15px}
@@ -490,7 +488,7 @@ body.night{--card:rgba(255,255,255,.075)}
 .usp{all:unset;cursor:pointer;display:inline-block;margin-top:12px;font-size:16px;font-weight:600;color:#f6d592;white-space:nowrap}.usp i{font-style:normal;margin-left:6px}
 .updated{margin-top:3px}
 .tile{padding:0 14px 12px}.grid .card h3{padding-left:14px;padding-right:14px}.tile .s{font-size:15px}
-.note{font-size:16px}.rain2h .rlab{font-size:15px}.teaser{font-size:15px!important}.days .row{min-height:50px;padding-top:7px;padding-bottom:7px}
+.rain2h .rlab{font-size:15px}.teaser{font-size:15px!important}.days .row{min-height:50px;padding-top:7px;padding-bottom:7px}
 
 .days .row{grid-template-columns:64px 36px 50px 38px minmax(0,1fr) 38px}.days .row.pm{grid-template-columns:64px 36px minmax(0,1fr) 74px}
 .days .row.past{margin:6px 6px 4px;padding:7px 8px;font-size:18px;color:#fff}.days .row.past .ic svg{width:32px;height:32px}
@@ -506,8 +504,9 @@ html{background:#0c2029}
 .err{font-size:16px;padding:16px;text-align:center}#retryTxt{margin:6px 0 12px;color:#dbe8e8}#retryBtn{font:600 16px inherit;font-family:inherit;border:0;border-radius:999px;padding:11px 20px;background:#fff;color:#0d4552;cursor:pointer}.slow{margin-top:14px;font-size:15px}
 .warn .more a{color:#f6d592;font-weight:600}
 .measured+.cond,.feel+.cond{margin-top:2px}.temp+.cond{margin-top:0}
+.card>.rain2h:first-child{margin-top:14px}
 /* sehr schmal (Anzeigezoom „Größerer Text“) */
-@media (max-width:345px){.tile .s,.note,.rain2h .rlab,.teaser{font-size:13px!important}.al b{font-size:14px}.al span{font-size:12px}.hl2{font-size:18px;gap:10px}.hl2 span{white-space:nowrap}.hero .daybox{padding:8px 12px}.tile .v{font-size:28px}
+@media (max-width:345px){.tile .s,.rain2h .rlab,.teaser{font-size:13px!important}.al b{font-size:14px}.al span{font-size:12px}.hl2{font-size:18px;gap:10px}.hl2 span{white-space:nowrap}.hero .daybox{padding:8px 12px}.tile .v{font-size:28px}
 .card h3 .dsw button{font-size:12px;padding:7px 6px}.days .row{grid-template-columns:56px 30px 44px 34px minmax(0,1fr) 34px;font-size:17px}.days .ic svg{width:30px;height:30px}.pc{font-size:14px}.days .row.pm{grid-template-columns:56px 30px minmax(0,1fr) 66px}}
 </style>
 </head>
