@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-25.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-25.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -2081,6 +2081,12 @@ function ptypeAt(R, i, now){
 function nowCond(R){
   const c = R.cur, hc = hourCond(c);
   const radarWet = R.NC && R.NC.rateNow >= 0.1, wet = radarWet || ['rain','showers','showersnight','snow','snowshower','snowshowernight'].includes(hc.k);
+  // Die LMU-Station misst Niederschlag, den das Radar nicht sieht (meist Niesel): im Kopf nennen
+  if(R.gauge && !radarWet && hc.k !== 'thunder'){
+    const g = R.gauge.mmh, noun = ptypeAt(R, R.nowIdx, true).noun;
+    if(noun === 'Schnee') return {k:'snow', txt: STRONG[strength(g, true)] + ' Schneefall'};
+    if(noun === 'Regen') return {k:'rain', n: g < 0.5 ? 1 : 2, txt: g < 0.5 ? 'Nieselregen' : STRONG[strength(g)] + ' Regen'};
+  }
   if(!wet || hc.k === 'thunder') return hc;
   const P = ptypeAt(R, R.nowIdx, true), rate = radarWet ? R.NC.rateNow : (c.prcp || 0);
   const st = STRONG[strength(rate, P.noun === 'Schnee')] + ' ';
