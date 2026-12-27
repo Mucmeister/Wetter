@@ -1,0 +1,9 @@
+DWD-Station: HAMBURG-FU. 8.8 km, 1680 Stunden; Uhlenhorst: 375 Stunden
+Uhlenhorst − HAMBURG-FU.: Mittel +0.22 °C, Streuung 0.64, Ausreißer > 4 °C: 2 von 375 Stunden
+  nach Tageszeit (0–4, 4–8 … 20–24 Uhr): +0.2 +0.3 +0.3 +0.4 -0.0 +0.2
+Prüftage (≥ 18 Uhlenhorst-Stunden): 14 2026-12-03 … 2026-12-22
+Vorlauf 1 Tag(e): roh 0.70° (336 h) | DWD-Korr. 0.74° (336 h) | Uhl.-Korr. (nur Vortage) 0.73° (288 h) | Uhl.-Korr. (Kreuzval.) 0.72° (336 h)
+Vorlauf 2 Tag(e): roh 0.96° (336 h) | DWD-Korr. 0.94° (336 h) | Uhl.-Korr. (nur Vortage) 0.94° (288 h) | Uhl.-Korr. (Kreuzval.) 0.93° (336 h)
+Vorlauf 3 Tag(e): roh 1.13° (336 h) | DWD-Korr. 1.08° (336 h) | Uhl.-Korr. (nur Vortage) 1.06° (288 h) | Uhl.-Korr. (Kreuzval.) 1.04° (336 h)
+Vorlauf 4 Tag(e): roh 1.19° (336 h) | DWD-Korr. 1.19° (336 h) | Uhl.-Korr. (nur Vortage) 1.14° (288 h) | Uhl.-Korr. (Kreuzval.) 1.13° (336 h)
+Vorlauf 5 Tag(e): roh 1.36° (336 h) | DWD-Korr. 1.32° (336 h) | Uhl.-Korr. (nur Vortage) 1.33° (288 h) | Uhl.-Korr. (Kreuzval.) 1.28° (336 h)
