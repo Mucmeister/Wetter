@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-27.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-27.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1720,6 +1720,7 @@ function toggleDetail(i, forceOpen){
 }
 function dayDetail(d, i){
   const F = d.fullDay;
+  if(isSimple()) return simpleDayDetail(d, F);
   const hrs = hourChart(F.hours, {cw: 46, iconSize: 26, wind: true, clouds: true});
   const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+'\u00a0mm');
   const lo = Math.min(...d.byModel.map(x=>x.tmin), d.tmin), hi = Math.max(...d.byModel.map(x=>x.tmax), d.tmax), sp = Math.max(1, hi-lo);
@@ -1733,12 +1734,7 @@ function dayDetail(d, i){
   return `
     <div class="dsec">Tagesverlauf 0–24 Uhr</div><div class="dcap">Fläche um die Kurve: mögliche Abweichung</div>
     ${hrs}
-    <div class="kv">
-      <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span>(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
-      <div>Niederschlag</div><div>${(() => { const rest = (F.pEarly||0) + (F.pLate||0);
-        return d.psum < 0.05 && rest < 0.05 ? 'trocken' : rest < 0.05 ? mm(d.psum) : `${mm(d.psum + rest)} <span>(8–20 Uhr: ${mm(d.psum)})</span>`; })()}</div>
-      ${d.sunH!=null ? `<div>Sonne</div><div>${d.sunH<0.5 ? 'kaum' : 'etwa ' + Math.round(d.sunH) + ' h'}${d.sunM.length>=2 && Math.round(Math.max(...d.sunM)) > Math.round(Math.min(...d.sunM)) ? ` <span>· je nach Vorhersage ${Math.round(Math.min(...d.sunM))}–${Math.round(Math.max(...d.sunM))} h</span>` : ''}</div>` : ''}
-    </div>
+    ${dayKV(d, F, false)}
     ${certainty(d)}
     <div class="dsec">Die einzelnen Vorhersagen · 8–20 Uhr</div>
     <div class="mrow head"><div></div><div class="r">Tief</div><div></div><div>Hoch</div><div class="r">mm</div><div></div></div>
@@ -1746,6 +1742,21 @@ function dayDetail(d, i){
     <div class="mcap">Anteil an der App-Prognose</div>
     ${rows}
     <div class="mnote">Der Anteil gilt für die Temperatur. Beim Niederschlag gewichtet die App die Dienste getrennt danach, wie gut sie hier zuletzt beim Regen lagen.</div>`;
+}
+
+// Tagesdetail der einfachen Ansicht: nur die Vorhersage (Stunden mit Symbol und Temperatur, Tageswerte), keine Einzelvorhersagen
+function simpleDayDetail(d, F){
+  return `<div class="sday">${hourChart(F.hours, {cw: 46, iconSize: 26, st: true})}${dayKV(d, F, true)}</div>`;
+}
+// Tageswerte (ganzer Tag, in Klammern 8–20 Uhr wie in der Liste); einfach: ohne Spanne der Einzelvorhersagen bei der Sonne
+function dayKV(d, F, simple){
+  const mm = v => v==null ? '–' : (v<0.05 ? 'trocken' : fmt1(v)+'\u00a0mm');
+  return `<div class="kv">
+      <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span class="nw">(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
+      <div>Niederschlag</div><div>${(() => { const rest = (F.pEarly||0) + (F.pLate||0);
+        return d.psum < 0.05 && rest < 0.05 ? 'trocken' : rest < 0.05 ? mm(d.psum) : `${mm(d.psum + rest)} <span class="nw">(8–20 Uhr: ${mm(d.psum)})</span>`; })()}</div>
+      ${d.sunH!=null ? `<div>Sonne</div><div>${d.sunH<0.5 ? 'kaum' : 'etwa ' + Math.round(d.sunH) + ' h'}${!simple && d.sunM.length>=2 && Math.round(Math.max(...d.sunM)) > Math.round(Math.min(...d.sunM)) ? ` <span>· je nach Vorhersage ${Math.round(Math.min(...d.sunM))}–${Math.round(Math.max(...d.sunM))} h</span>` : ''}</div>` : ''}
+    </div>`;
 }
 
 // Stunden als Diagramm: Uhrzeit, Symbol, Temperaturkurve mit Spanne der Ensembles, darunter Niederschlagsbalken (Höhe = Menge)
@@ -2527,8 +2538,9 @@ function setView(v){
   document.body.classList.toggle('simple', v === 's');
   document.querySelectorAll('.vsw button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if(was === isSimple() || !state.res || !state.place) return;
-  // 10-Tage-Ansicht „Niederschlag“ gibt es nur ausführlich: dann neu aufbauen, sonst genügt das Umschalten der Klasse
-  if(store.get('wx:dmode') === 'p'){ const y = window.scrollY; render(state.place, state.res); window.scrollTo(0, y); }
+  // immer neu aufbauen: Jede Ansicht beginnt wie gewohnt mit zugeklappten Tagen und Kacheln (aufgeklappte Tage der einfachen
+  // Ansicht blieben sonst in der ausführlichen offen), Tagesdetails und 10-Tage-Modus hängen von der Ansicht ab
+  render(state.place, state.res); window.scrollTo(0, 0);
   if(!isSimple() && map) setTimeout(() => map.invalidateSize(), 60);
 }
 document.querySelectorAll('.vsw button').forEach(b => b.onclick = () => setView(b.dataset.v));

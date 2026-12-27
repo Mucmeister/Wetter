@@ -513,7 +513,7 @@ html{background:#0c2029}
 .vsw button{font:inherit;font-size:15px;font-weight:600;line-height:1.2;color:#e6efef;background:none;border:0;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .vsw button.on{background:#f3eee4;color:#0d3b45}
 .hc .st,.rain2h .rd{display:none}
-body.simple .hero .feel,body.simple .hero .measured,body.simple .hero .dlbl,body.simple .hero .fogn,body.simple .hero .updated:not(.old){display:none}
+body.simple .hero .feel,body.simple .hero .measured,body.simple .hero .fogn,body.simple .hero .updated:not(.old){display:none}
 body.simple .hero .daybox{display:block;background:none;border:0;padding:0;margin:2px 0 8px}
 body.simple .hero .hl2{font-size:24px}
 body.simple .hero .hl2>:nth-child(n+3){display:none}
@@ -526,7 +526,12 @@ body.simple .rain2h{padding:9px 12px}
 body.simple .rain2h .rlab{margin:0;display:flex;align-items:center;gap:8px}
 body.simple .rain2h .rd{display:inline-flex;color:#a9dcff}
 body.simple .rain2h .rd svg{display:block;width:11px;height:15px}
-body.simple .legend.tw,body.simple .dsw,body.simple .days .row.past,body.simple .tsec,body.simple .grid,body.simple .mapcard{display:none}
+body.simple .dsw,body.simple .days .row.past,body.simple .tsec,body.simple .grid,body.simple .mapcard{display:none}
+/* Klammerzusatz in den Tageswerten nicht mitten im Wert umbrechen (sonst steht „8°)“ allein in der nächsten Zeile) */
+.kv .nw{white-space:nowrap}
+@media (max-width:345px){.kv .nw{white-space:normal}}
+body.simple .sday .hc .st{font-size:16px}
+body.simple .sday .hchart{margin-top:4px}
 @media (max-width:359px){.vsw button{font-size:14px;padding:7px 10px}}
 </style>
 </head>
