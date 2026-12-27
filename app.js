@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-27.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-27.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -118,6 +118,9 @@ const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 const dayName = (iso, i) => i===0 && (!state.res || !state.res.now || iso === state.res.now.slice(0,10)) ? 'Heute' : WD[new Date(iso+'T12:00:00Z').getUTCDay()];
 const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
                 set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
+// Ansicht „Einfach“ (Standard) oder „Ausführlich“, je Gerät gemerkt (Wunsch Christian 27.12.2026)
+const isSimple = () => document.body.classList.contains('simple');
+document.body.classList.toggle('simple', store.get('wx:view') !== 'd');
 
 // Jede Abfrage bricht nach spätestens ms ab, damit eine hängende Verbindung nie die App blockiert
 async function getJSON(url, ms = 15000){
@@ -1446,7 +1449,7 @@ function render(place, R){
   const cls = [];
   if(!c.isDay) cls.push('night');
   if(['rain','thunder','showers','showersnight'].includes(hc.k)) cls.push('rain'); else if(hc.k.startsWith('snow') || hc.k === 'sleet') cls.push('snow'); else if(c.cloud>75 || hc.k==='fog') cls.push('overcast');
-  document.body.className = cls.join(' ') + (document.body.classList.contains('mapopen') ? ' mapopen' : '');
+  document.body.className = cls.join(' ') + (document.body.classList.contains('mapopen') ? ' mapopen' : '') + (isSimple() ? ' simple' : '');
   requestAnimationFrame(() => { const c1 = getComputedStyle(document.body).getPropertyValue('--bg1').trim();
     if(c1){ document.querySelector('meta[name=theme-color]').setAttribute('content', c1); document.documentElement.style.background = c1; } });
 
@@ -1457,7 +1460,7 @@ function render(place, R){
   // Text-Zusammenfassung
 
   // Stunden: nächste 26 h als Diagramm
-  const hrs = hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+26), {first: 'Jetzt'});
+  const hrs = hourChart(R.hourly.slice(R.nowIdx, R.nowIdx+26), {first: 'Jetzt', st: true});   // st: feste Temperaturzeile für die einfache Ansicht
 
   // 10 Tage
   const gMin = Math.min(...R.days.map(d => d.range ? Math.min(d.tmin, d.range.lo[0]) : d.tmin)), gMax = Math.max(...R.days.map(d => d.range ? Math.max(d.tmax, d.range.hi[1]) : d.tmax));
@@ -1497,7 +1500,7 @@ function render(place, R){
       ${R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1) ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
     </div>
     <button class="usp" id="usp">Aus ${R.avail.length} Vorhersagen kombiniert<i>›</i></button>
-    <div class="updated">${updatedTxt()}</div>
+    <div class="updated${updOld() ? ' old' : ''}">${updatedTxt()}</div>
   </div>
 
   ${warnBlock(R)}
@@ -1746,7 +1749,7 @@ function dayDetail(d, i){
 }
 
 // Stunden als Diagramm: Uhrzeit, Symbol, Temperaturkurve mit Spanne der Ensembles, darunter Niederschlagsbalken (Höhe = Menge)
-function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, clouds = false, temp = true, rain = true, icons = true} = {}){
+function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, clouds = false, temp = true, rain = true, icons = true, st = false} = {}){
   const n = hours.length; if(!n) return '';
   const gid = 'tg' + (hourChart.k = (hourChart.k || 0) + 1);
   const W = n*cw, HT = 58, HR = 30, x = j => j*cw + cw/2;
@@ -1768,8 +1771,8 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, c
   const heads = hours.map((h,j) => { const hh = +h.t.slice(11,13);
     // „17 Uhr“ statt „17“; um Mitternacht (nicht am Anfang) der neue Wochentag, damit der Tageswechsel erkennbar ist
     const newDay = j > 0 && hh === 0, lab = j === 0 && first ? first : newDay ? WD[new Date(h.t.slice(0,10) + 'T12:00Z').getUTCDay()] : `${hh}`;
-    return `<div class="hc ${out[j] ? 'out' : ''}${newDay ? ' nd' : ''}" style="width:${cw}px"><div class="t">${lab}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}</div>`; }).join('');
-  return `<div class="hchart"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
+    return `<div class="hc ${out[j] ? 'out' : ''}${newDay ? ' nd' : ''}" style="width:${cw}px"><div class="t">${lab}</div>${!icons ? '' : j === 0 && first ? `<span class="nowi">${(c => icon(c.k, c.n))(nowCond(state.res))}</span>` : (c => icon(c.k, c.n))(hourCond(h))}${st ? `<b class="st">${h.temp == null ? '' : r0(h.temp) + '°'}</b>` : ''}</div>`; }).join('');
+  return `<div class="hchart${st ? ' main' : ''}"><div class="hin" style="width:${W}px;--ic:${iconSize}px"><div class="hheads">${heads}</div>
     ${temp ? '' : '<!--'}<svg class="htemp" viewBox="0 0 ${W} ${HT}" style="width:${W}px;height:${HT}px">${band ? `<path d="${band}" class="band"/>` : ''}<path d="${path}" class="line" style="stroke:url(#${gid})"/>
       <defs><linearGradient id="${gid}" x1="0" x2="${W}" gradientUnits="userSpaceOnUse">${hours.map((h,j) => h.temp == null ? '' : `<stop offset="${(x(j)/W).toFixed(3)}" stop-color="${tempColor(h.temp)}"/>`).join('')}</linearGradient></defs>${lbl}</svg>${temp ? '' : '-->'}
     ${rain && bars ? `<div class="hwl hrl"><span class="rl"><em>Niederschlag in mm</em></span></div><svg class="hrain" viewBox="0 0 ${W} ${HR}" style="width:${W}px;height:${HR}px"><line x1="0" x2="${W}" y1="${HR - 14}" y2="${HR - 14}" class="base"/>${bars}</svg>` : ''}
@@ -1799,7 +1802,7 @@ function cloudRows(hours, cw){
 }
 
 // 10-Tage-Liste: Ansicht „Temperatur“ (t) oder „Niederschlag“ (p), wird gemerkt
-const dmode = () => store.get('wx:dmode') === 'p' ? 'p' : 't';
+const dmode = () => !isSimple() && store.get('wx:dmode') === 'p' ? 'p' : 't';   // in der einfachen Ansicht immer Temperatur
 // Niederschlags-Zeitleiste 0–24 Uhr: 24 Stundenbalken (Höhe = Menge, Farbe = Art, Blässe = Unsicherheit), Tagesfeld 8–20 Uhr hell
 function precipLine(d, di){
   const F = d.fullDay, H = F && F.hours && F.hours.length >= 20 ? F.hours : null;
@@ -1859,7 +1862,8 @@ function rainChart(R){
     : sNow < sMax ? `Erst ${STRONG[sNow].toLowerCase()}, dann ${STRONG[sMax].toLowerCase()} ${what}`
     : `${STRONG[sMax]} ${what}${ch ? ` ${ch.wet ? 'ab' : 'bis'} ca. ${ch.at.replace(/^0/, '')} Uhr` : ''}`;
   const t = ms => new Date(ms).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-  return `<div class="rain2h"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab">${word}${kinds.length ? '<br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
+  // einfache Ansicht: nur die Textzeile, und nur wenn der Niederschlag in den nächsten 2 Stunden beginnt oder endet (Klasse chg)
+  return `<div class="rain2h${ch ? ' chg' : ''}"><div class="rhead">Nächste 2 Stunden · Radar</div><div class="rlab"><i class="rd">${DROPSYM}</i>${word}${kinds.length ? '<span class="rk"><br>' + kinds.map(k => `<i class="pk" style="background:${PCOL[k]}"></i>${k === 'Niederschlag' ? 'Regen oder Schnee' : k}`).join(' ') + '</span>' : ''}</div><svg viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
     <div class="ax" style="padding-right:${(R0/W*100).toFixed(1)}%"><span>Jetzt</span><span>${t(now+30*60e3)}</span><span>${t(now+60*60e3)}</span><span>${t(now+90*60e3)}</span><span>${t(now+120*60e3)}</span></div></div>`;
 }
 
@@ -2320,7 +2324,7 @@ function lazyMap(place){
   const h = $('#map'); if(!h) return;
   const go = () => { try{ initMap(place); }catch(e){ const m = $('#map'); if(m) m.innerHTML = '<div class="loading" style="padding:120px 0">Karte gerade nicht verfügbar</div>'; } };
   if(mapIO){ mapIO.disconnect(); mapIO = null; }
-  if((map && mapKey === place.lat + ',' + place.lon) || !('IntersectionObserver' in window)) return go();
+  if((map && mapKey === place.lat + ',' + place.lon && !isSimple()) || !('IntersectionObserver' in window)) return go();   // einfache Ansicht: Karte ausgeblendet, erst beim Umschalten laden
   mapIO = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)){ mapIO.disconnect(); mapIO = null; go(); } }, {rootMargin: '600px 0px'});
   mapIO.observe(h);
 }
@@ -2488,6 +2492,9 @@ const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:
 const whenTxt = t => { const d = new Date(t), n = new Date(), y = new Date(n.getTime() - 864e5);
   const same = (a, b) => a.toDateString() === b.toDateString();
   return same(d, n) ? hhmm(t) : same(d, y) ? 'gestern ' + hhmm(t) : d.toLocaleDateString('de-DE', {weekday:'long'}) + ' ' + hhmm(t); };
+// alte Daten (offline oder über eine Stunde): Hinweis bleibt auch in der einfachen Ansicht sichtbar
+const updOld = () => !!state.dataTime && (state.stale || Date.now() - state.dataTime >= 60*60e3);
+function updEl(){ const u = document.querySelector('.updated'); if(u){ u.textContent = updatedTxt(); u.classList.toggle('old', updOld()); } }
 function updatedTxt(){
   if(!state.dataTime) return '';
   const min = Math.round((Date.now()-state.dataTime)/60e3);
@@ -2515,6 +2522,17 @@ window.addEventListener('touchend', () => {
 });
 function ptrDone(){ ptr.classList.remove('spin'); ptr.style.opacity = 0; ptr.style.transform = 'translateY(-50px)'; }
 
+function setView(v){
+  const was = isSimple(); store.set('wx:view', v);
+  document.body.classList.toggle('simple', v === 's');
+  document.querySelectorAll('.vsw button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if(was === isSimple() || !state.res || !state.place) return;
+  // 10-Tage-Ansicht „Niederschlag“ gibt es nur ausführlich: dann neu aufbauen, sonst genügt das Umschalten der Klasse
+  if(store.get('wx:dmode') === 'p'){ const y = window.scrollY; render(state.place, state.res); window.scrollTo(0, y); }
+  if(!isSimple() && map) setTimeout(() => map.invalidateSize(), 60);
+}
+document.querySelectorAll('.vsw button').forEach(b => b.onclick = () => setView(b.dataset.v));
+setView(isSimple() ? 's' : 'd');
 $('#btnSearch').onclick = () => { $('#sheet').classList.add('open'); showRecent(); setTimeout(()=>$('#q').focus(), 50); };
 $('#close').onclick = () => $('#sheet').classList.remove('open');
 function showRecent(){
@@ -2579,14 +2597,14 @@ document.addEventListener('visibilitychange', () => {
   checkUpdate();
   if(retryT) return;      // Fehleranzeige: der Zähler startet den neuen Versuch selbst
   if(state.fetched && Date.now()-state.dataTime > CACHE_MIN*60e3) load();
-  else { const u = document.querySelector('.updated'); if(u) u.textContent = updatedTxt(); }
+  else updEl();
 });
 window.addEventListener('online', () => { if(state.stale || retryT) load(true); });
 window.addEventListener('pageshow', e => { if(e.persisted && state.fetched && Date.now()-state.dataTime > CACHE_MIN*60e3 && !loading) load(); });
 setInterval(() => {
   if(document.hidden || !state.fetched || retryT) return;
   if(Date.now() - state.dataTime > CACHE_MIN*60e3 && !loading) load();
-  else { const u = document.querySelector('.updated'); if(u) u.textContent = updatedTxt(); }
+  else updEl();
 }, 60e3);
 
 /* ================= Offline-Fähigkeit (Service Worker) ================= */

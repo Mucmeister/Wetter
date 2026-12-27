@@ -21,7 +21,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
     const short = u => u.replace(/^https?:\/\//, '').split('?')[0].slice(0, 90);
     pg.on('response', r => { if(r.status() >= 400 && !harmless(r.url(), r.status())) net.add(r.status() + ' ' + short(r.url())); });
     pg.on('requestfailed', r => { if(!harmless(r.url(), 0)) net.add((r.failure() || {}).errorText + ' ' + short(r.url())); });
-    await pg.addInitScript(([n,a,o]) => localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), [name, lat, lon]);
+    await pg.addInitScript(([n,a,o]) => (localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), localStorage.setItem('wx:view', '"d"')), [name, lat, lon]);
     try{
       await pg.goto('https://aussichten.app/?' + Date.now());
       for(let k=0;k<60;k++){ await pg.waitForTimeout(2000); if(await pg.evaluate(() => !!(typeof state !== "undefined" && state.res && state.res.ST && state.res.ST.track && document.querySelector('.days')))) break; }

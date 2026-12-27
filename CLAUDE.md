@@ -10,6 +10,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 
 ## Aufbau
 - `app.js` (Seite), `index.html` (Gerüst, CSS), `sw.js` (Offline), `radar/` (eigene Regenradar-Seite), `tools/` (Sammler und Prüfskripte)
+- Ansicht „Einfach“ (Standard) / „Ausführlich“: Klasse `body.simple`, gemerkt in `wx:view`; ausgeblendet wird per CSS (Block am Ende von `index.html`). Prüfskripte mit Playwright setzen `wx:view` auf `"d"`.
 - Messwerte in `main` unter `data/`: `lmu.json`, `ch`, `hh`, `pt`, `metar` (Nordamerika, Zürich, Lissabon, Italien), `pegel`
 
 ## Zweige mit Daten (nicht löschen; ohne Verlauf, werden überschrieben)

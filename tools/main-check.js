@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   for(const [name, lat, lon] of [['München', 48.137, 11.575], ['Garmisch-Partenkirchen', 47.49, 11.1], ['Berlin', 52.52, 13.41]]){
     const pg = await ctx.newPage(); const errs = [];
     pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => { if(m.type()==='error') errs.push(m.text()); });
-    await pg.addInitScript(([n,a,o]) => localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), [name, lat, lon]);
+    await pg.addInitScript(([n,a,o]) => (localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), localStorage.setItem('wx:view', '"d"')), [name, lat, lon]);
     await pg.goto('https://aussichten.app/?' + Date.now());
     await pg.waitForTimeout(20000);
     console.log(name, JSON.stringify(await pg.evaluate(() => ({note: document.querySelector('.note') && document.querySelector('.note').textContent, hg: state.hgType, own: mapLayers && mapLayers.ownOk,

@@ -508,6 +508,26 @@ html{background:#0c2029}
 /* sehr schmal (Anzeigezoom „Größerer Text“) */
 @media (max-width:345px){.tile .s,.rain2h .rlab,.teaser{font-size:13px!important}.al b{font-size:14px}.al span{font-size:12px}.hl2{font-size:18px;gap:10px}.hl2 span{white-space:nowrap}.hero .daybox{padding:8px 12px}.tile .v{font-size:28px}
 .card h3 .dsw button{font-size:12px;padding:7px 6px}.days .row{grid-template-columns:56px 30px 44px 34px minmax(0,1fr) 34px;font-size:17px}.days .ic svg{width:30px;height:30px}.pc{font-size:14px}.days .row.pm{grid-template-columns:56px 30px minmax(0,1fr) 66px}}
+/* ===== Ansicht „Einfach“ / „Ausführlich“ (27.12.2026): Umschalter oben, einfache Ansicht nach dem Vorbild der Apple-Wetter-App ===== */
+.vsw{display:inline-flex;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:3px}
+.vsw button{font:inherit;font-size:15px;font-weight:600;line-height:1.2;color:#e6efef;background:none;border:0;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.vsw button.on{background:#f3eee4;color:#0d3b45}
+.hc .st,.rain2h .rd{display:none}
+body.simple .hero .feel,body.simple .hero .measured,body.simple .hero .dlbl,body.simple .hero .fogn,body.simple .hero .updated:not(.old){display:none}
+body.simple .hero .daybox{display:block;background:none;border:0;padding:0;margin:2px 0 8px}
+body.simple .hero .hl2{font-size:24px}
+body.simple .hero .hl2>:nth-child(n+3){display:none}
+body.simple .hchart.main .htemp,body.simple .hchart.main .hrl,body.simple .hchart.main .hrain{display:none}
+body.simple .hchart.main .hc .st{display:block;font-size:18px;font-weight:600;margin-top:1px}
+body.simple .hchart.main .hc.out .st{font-weight:500}
+body.simple .rain2h:not(.chg){display:none}
+body.simple .rain2h .rhead,body.simple .rain2h svg,body.simple .rain2h .ax,body.simple .rain2h .rk{display:none}
+body.simple .rain2h{padding:9px 12px}
+body.simple .rain2h .rlab{margin:0;display:flex;align-items:center;gap:8px}
+body.simple .rain2h .rd{display:inline-flex;color:#a9dcff}
+body.simple .rain2h .rd svg{display:block;width:11px;height:15px}
+body.simple .legend.tw,body.simple .dsw,body.simple .days .row.past,body.simple .tsec,body.simple .grid,body.simple .mapcard{display:none}
+@media (max-width:359px){.vsw button{font-size:14px;padding:7px 10px}}
 </style>
 </head>
 <body>
@@ -518,6 +538,7 @@ html{background:#0c2029}
     <button class="iconbtn" id="btnLoc" aria-label="Aktueller Standort"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 20l8-4 8 4z" transform="rotate(45 12 12)"/></svg></button>
     <button class="iconbtn" id="btnShare" aria-label="App teilen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></button>
     </div>
+    <div class="vsw" role="group" aria-label="Ansicht"><button data-v="s" class="on" aria-pressed="true">Einfach</button><button data-v="d" aria-pressed="false">Ausführlich</button></div>
     <button class="iconbtn" id="btnSearch" aria-label="Ort suchen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
   </div>
   <div id="app"><div class="loading"><div class="spin"></div>Lade Vorhersagen …</div></div>
