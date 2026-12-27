@@ -7,19 +7,24 @@ const PLACES = [['München', 48.137, 11.575], ['Hilden', 51.168, 6.939], ['Hambu
   ['Rom', 41.900, 12.500], ['Zugspitze', 47.421, 10.985], ['Sylt', 54.910, 8.313], ['Bozen', 46.500, 11.350]];
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), VIEW = process.env.VIEW || '';
 const slug = s => s.normalize('NFD').replace(/[^\w]/g, '').slice(0, 12);
+const t0 = Date.now(), log = (...a) => console.log(JSON.stringify({step: a.join(' '), s: Math.round((Date.now() - t0)/1000)}));
+// Wachhund: nach 14 Minuten abbrechen, damit die bisherigen Bilder trotzdem hochgeladen werden
+setTimeout(() => { log('Wachhund: Abbruch'); process.exit(0); }, 14*60e3);
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung: ' + what)), ms))]);
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {});
   const ctx = await b.newContext({viewport:{width:393,height:852}, deviceScaleFactor:1.5, isMobile:true, hasTouch:true, timezoneId:'Europe/Berlin', locale:'de-DE'});
   for(const [name, lat, lon] of PLACES.filter(p => !ONLY.length || ONLY.includes(p[0]))){
     const pg = await ctx.newPage(); const errs = [];
-    pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    pg.on('pageerror', e => errs.push(String(e).slice(0, 200))); pg.setDefaultTimeout(20000);
     await pg.addInitScript(([n,a,o]) => (localStorage.setItem('wx:place', JSON.stringify({name:n, lat:a, lon:o})), localStorage.setItem('wx:view', '"d"')), [name, lat, lon]);
     const f = slug(name), txt = [];
     try{
-      await pg.goto('https://aussichten.app/?' + Date.now());
-      for(let k = 0; k < 60; k++){ await pg.waitForTimeout(2000); if(await pg.evaluate(() => !!(typeof state !== 'undefined' && state.res && state.res.ST && state.res.ST.track && document.querySelector('.days')))) break; }
+      await pg.goto(process.env.BASE ? process.env.BASE.replace('{t}', Date.now()) : 'https://aussichten.app/?' + Date.now());
+      for(let k = 0; k < (process.env.BASE ? 3 : 60); k++){ await pg.waitForTimeout(2000); if(await pg.evaluate(() => !!(typeof state !== 'undefined' && state.res && state.res.ST && state.res.ST.track && document.querySelector('.days')))) break; }
       await pg.waitForTimeout(4000);
-      const T = async lab => txt.push('===== ' + lab + ' =====\n' + await pg.evaluate(() => document.querySelector('#app').innerText));
+      log(name, 'geladen');
+      const T = async lab => txt.push('===== ' + lab + ' =====\n' + await withTimeout(pg.evaluate(() => document.querySelector('#app').innerText), 20000, 'Text ' + lab));
       if(VIEW !== 's'){
         await pg.screenshot({path: `out/${f}-d.png`, fullPage: true}); await T('ausführlich');
         for(const sel of ['.days .row[data-i="0"]', '.days .row[data-i="1"]', '.days .row[data-i="4"]', '.days .row.past', '.card.tap[data-p]', '#howToggle'])
@@ -27,10 +32,12 @@ const slug = s => s.normalize('NFD').replace(/[^\w]/g, '').slice(0, 12);
         await pg.screenshot({path: `out/${f}-do.png`, fullPage: true}); await T('ausführlich, aufgeklappt');
         // 10 Tage in der Niederschlagsansicht (nur die Karte), danach zurück auf Temperatur
         const sw = await pg.$('.dsw button[data-m="p"]');
+        log(name, 'Niederschlagsansicht');
         if(sw){ await sw.click(); await pg.waitForTimeout(600); const c = await pg.$('.days'); if(c) await (await c.evaluateHandle(e => e.closest('.card'))).asElement().screenshot({path: `out/${f}-dp.png`});
           await T('ausführlich, 10 Tage Niederschlag'); const t = await pg.$('.dsw button[data-m="t"]'); if(t){ await t.click(); await pg.waitForTimeout(400); } }
       }
       if(VIEW !== 'd'){
+        log(name, 'einfach');
         await pg.evaluate(() => window.scrollTo(0, 0)); await pg.click('.vsw button[data-v="s"]'); await pg.waitForTimeout(800);
         await pg.screenshot({path: `out/${f}-s.png`, fullPage: true}); await T('einfach');
         await pg.click('.days .row[data-i="1"]'); await pg.waitForTimeout(400);

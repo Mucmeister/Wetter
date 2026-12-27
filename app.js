@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -2229,7 +2229,9 @@ function alertsBlock(R, AQ){
   }
   if(AQ && AQ.hourly){
     const A = AQ.hourly, t = A.time, today = R.days[0] && R.days[0].d;
-    const idx = t.map((x,k) => k).filter(k => t[k].slice(0,10) === today && +t[k].slice(11,13) >= 8 && +t[k].slice(11,13) <= 20);
+    // nur die restlichen Stunden von heute 8–20 Uhr (Pasadena 27.12.2026: „Luftqualität schlecht“ vom Morgen stand nachmittags noch da, obwohl sie jetzt gut war)
+    const nowH = R.now.slice(0,13);
+    const idx = t.map((x,k) => k).filter(k => t[k].slice(0,10) === today && +t[k].slice(11,13) >= 8 && +t[k].slice(11,13) <= 20 && t[k].slice(0,13) >= nowH);
     const max = key => Math.max(0, ...idx.map(k => A[key] && A[key][k]).filter(v => v != null));
     // Pollen (Körner/m³): erst ab „mittel“ zeigen, dann alle ab „gering“ nennen
     const POL = [['alder_pollen','Erle',10,100],['birch_pollen','Birke',10,100],['grass_pollen','Gräser',10,50],['mugwort_pollen','Beifuß',5,30],['ragweed_pollen','Ambrosia',5,10],['olive_pollen','Olive',10,100]];
@@ -2239,7 +2241,7 @@ function alertsBlock(R, AQ){
     // UV-Index ab 3
     const uv = Math.round(max('uv_index'));
     if(uv >= 3){
-      const hrs = idx.filter(k => A.uv_index[k] >= 3).map(k => +t[k].slice(11,13));
+      const hrs = idx.filter(k => A.uv_index[k] >= 2.5).map(k => +t[k].slice(11,13));   // gleiche Rundung wie der angezeigte Wert
       const word = uv >= 11 ? 'extrem' : uv >= 8 ? 'sehr hoch' : uv >= 6 ? 'hoch' : 'mäßig';
       out.push(['uv', `UV-Index ${uv} (${word})`, hrs.length ? `Sonnenschutz etwa ${hrs[0]}–${hrs[hrs.length-1]+1} Uhr` : '']);
     }
