@@ -1,5 +1,5 @@
 // Bilder und Texte der veröffentlichten Seite für eine Sichtprüfung (nur auf Knopfdruck, über „Rückblick analysieren“ mit script=review-shots.js)
-// Je Ort: ausführlich zugeklappt (-d), ausführlich mit offenen Tagen, Gestern, Kacheln und Erklärung (-do), einfach (-s), einfach mit offenem Tag (-sd)
+// Je Ort: ausführlich zugeklappt (-d), 10 Tage Niederschlag (-dp), ausführlich mit offenen Tagen, Gestern, Kacheln und Erklärung (-do), einfach (-s), einfach mit offenem Tag (-sd)
 // ONLY=München,Hilden für einzelne Orte; VIEW=s oder d für nur eine Ansicht
 const { chromium } = require('playwright'); const fs = require('fs');
 const PLACES = [['München', 48.137, 11.575], ['Hilden', 51.168, 6.939], ['Hamburg', 53.551, 9.993], ['Berlin', 52.520, 13.405], ['Garmisch', 47.492, 11.096],
@@ -25,6 +25,10 @@ const slug = s => s.normalize('NFD').replace(/[^\w]/g, '').slice(0, 12);
         for(const sel of ['.days .row[data-i="0"]', '.days .row[data-i="1"]', '.days .row[data-i="4"]', '.days .row.past', '.card.tap[data-p]', '#howToggle'])
           for(const el of await pg.$$(sel)){ try{ await el.click({timeout: 2000}); await pg.waitForTimeout(250); }catch(e){} }
         await pg.screenshot({path: `out/${f}-do.png`, fullPage: true}); await T('ausführlich, aufgeklappt');
+        // 10 Tage in der Niederschlagsansicht (nur die Karte), danach zurück auf Temperatur
+        const sw = await pg.$('.dsw button[data-m="p"]');
+        if(sw){ await sw.click(); await pg.waitForTimeout(600); const c = await pg.$('.days'); if(c) await (await c.evaluateHandle(e => e.closest('.card'))).asElement().screenshot({path: `out/${f}-dp.png`});
+          await T('ausführlich, 10 Tage Niederschlag'); const t = await pg.$('.dsw button[data-m="t"]'); if(t){ await t.click(); await pg.waitForTimeout(400); } }
       }
       if(VIEW !== 'd'){
         await pg.evaluate(() => window.scrollTo(0, 0)); await pg.click('.vsw button[data-v="s"]'); await pg.waitForTimeout(800);
