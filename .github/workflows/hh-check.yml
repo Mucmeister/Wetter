@@ -1,0 +1,16 @@
+name: Hamburg-Prüfung
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e; mkdir -p out
+          python3 tools/hh-backtest.py > out/log.txt 2>&1; cat out/log.txt
+          cd out && git init -q -b probe-hh && git add -A
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm hh
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" probe-hh
