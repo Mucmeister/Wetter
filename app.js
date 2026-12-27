@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-27.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1374,13 +1374,15 @@ const SUNDOWN = '<svg class="srs" viewBox="0 0 24 24" aria-label="Untergang"><pa
 const DIRS = ['Nord','Nordost','Ost','Südost','Süd','Südwest','West','Nordwest'];
 const dirName = d => DIRS[Math.round(d/45) % 8];
 const windArrow = d => `<svg class="warr" viewBox="0 0 24 24" style="transform:rotate(${Math.round(d+180)}deg)" aria-hidden="true"><path d="M12 3v16M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 12 12)"/></svg>`;
+// Wird an diesem Tag (8–20 Uhr) Hochnebel erwartet? Mindestens 3 Stunden mit tiefer Bewölkung ohne Front darüber
+const fogDay = d => (d && d.fullDay ? d.fullDay.hours : []).filter(h => { const hr = +h.t.slice(11,13); return hr >= 8 && hr < 20 && h.stratus; }).length >= 3;
 // Sonnenstunden: erwartet gegenüber astronomisch möglich (Sonnenaufgang bis -untergang)
 function sunPossible(R, day, k){
   if(!R.sun || !R.sun.rise[k] || day.sunDay == null) return '';
   const max = (Date.parse(R.sun.set[k]) - Date.parse(R.sun.rise[k]))/3600e3, v = Math.min(day.sunDay, max);
   const exp = v < 0.5 ? 'kaum Sonne' : `${Math.round(v)} h Sonne`;
   const isToday = day.d === R.now.slice(0,10);
-  const note = R.sunlessDays >= 2 && v >= 1 ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen – Auflösung des Hochnebels unsicher`
+  const note = R.sunlessDays >= 2 && v >= 1 && fogDay(day) ? `<br>Seit ${R.sunlessDays >= 3 ? 'mindestens 3' : '2'} Tagen kaum Sonne gemessen – Auflösung des Hochnebels unsicher`
              : isToday && R.sunObsName && +R.now.slice(11,13) >= 10 ? '<br>bisher gemessen, Rest Vorhersage' : '';
   return `${exp.replace(' h ', '\u00a0h ')} von ${Math.round(max)}\u00a0h möglichen${note}`;
 }
@@ -1455,6 +1457,9 @@ function render(place, R){
 
   const afterWin = +R.now.slice(11,13) >= WIN_END;
   const hlDay = afterWin && R.days[1] ? R.days[1] : today;
+  // Hinweis nur, wenn am gezeigten Tag (8–20 Uhr) wirklich Hochnebel erwartet wird – nicht nachts allein wegen fehlender Sonne
+  // und nicht bei einer Front mit Regen (27.12.2026: München zeigte den Hinweis bei 100 % Regen und 0 h Sonne)
+  const fogNote = fogDay(hlDay) && (R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1));
   const hlLabel = afterWin ? 'Vorhersage morgen · 8–20 Uhr' : 'Heute · 8–20 Uhr';
 
   // Text-Zusammenfassung
@@ -1497,7 +1502,7 @@ function render(place, R){
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
       <div class="hl2"><span><i>↑</i>${r0(hlDay.tmax)}°</span><span><i>↓</i>${r0(hlDay.tmin)}°</span>${hlDay.sunH!=null ? `<span>${SUNSYM}${Math.round(hlDay.sunH)} h</span>` : ''}<span class="w">${DROPSYM}${pct(hlDay)} %</span></div>
-      ${R.fogHold || (R.sunlessDays >= 2 && hlDay.sunH >= 1) ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
+      ${fogNote ? '<div class="fogn">Auflösung des Hochnebels unsicher</div>' : ''}
     </div>
     <button class="usp" id="usp">Aus ${R.avail.length} Vorhersagen kombiniert<i>›</i></button>
     <div class="updated${updOld() ? ' old' : ''}">${updatedTxt()}</div>
@@ -1755,7 +1760,7 @@ function dayKV(d, F, simple){
       <div>Temperatur</div><div>${r0(F.tmin)}° bis ${r0(F.tmax)}°${r0(F.tmin) !== r0(d.tmin) || r0(F.tmax) !== r0(d.tmax) ? ` <span class="nw">(8–20 Uhr: ${r0(d.tmin)}° bis ${r0(d.tmax)}°)</span>` : ''}</div>
       <div>Niederschlag</div><div>${(() => { const rest = (F.pEarly||0) + (F.pLate||0);
         return d.psum < 0.05 && rest < 0.05 ? 'trocken' : rest < 0.05 ? mm(d.psum) : `${mm(d.psum + rest)} <span class="nw">(8–20 Uhr: ${mm(d.psum)})</span>`; })()}</div>
-      ${d.sunH!=null ? `<div>Sonne</div><div>${d.sunH<0.5 ? 'kaum' : 'etwa ' + Math.round(d.sunH) + ' h'}${!simple && d.sunM.length>=2 && Math.round(Math.max(...d.sunM)) > Math.round(Math.min(...d.sunM)) ? ` <span>· je nach Vorhersage ${Math.round(Math.min(...d.sunM))}–${Math.round(Math.max(...d.sunM))} h</span>` : ''}</div>` : ''}
+      ${d.sunH!=null ? `<div>Sonne</div><div>${d.sunH<0.1 ? 'keine' : d.sunH<0.5 ? 'kaum' : 'etwa ' + Math.round(d.sunH) + ' h'}${!simple && d.sunM.length>=2 && Math.round(Math.max(...d.sunM)) > Math.round(Math.min(...d.sunM)) ? ` <span>· je nach Vorhersage ${Math.round(Math.min(...d.sunM))}–${Math.round(Math.max(...d.sunM))} h</span>` : ''}</div>` : ''}
     </div>`;
 }
 
@@ -1897,7 +1902,9 @@ function floodBlock(R){
 }
 function warnBlock(R){ return floodBlock(R) + wetterWarn(R); }
 function wetterWarn(R){
-  const fmtT = iso => { const d = new Date(iso); return WD[d.getDay()] + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
+  // „Mo 3 Uhr“, „Mo 3:30 Uhr“; ein Ende um Mitternacht heißt „Mo 24 Uhr“ statt „Di 00:00“ (Uhrzeiten ohne führende Null)
+  const fmtT = (iso, end) => { let d = new Date(iso); const mid = end && d.getHours() === 0 && d.getMinutes() === 0; if(mid) d = new Date(d - 60e3);
+    return WD[d.getDay()] + ' ' + (mid ? '24' : d.getHours()) + (d.getMinutes() && !mid ? ':' + String(d.getMinutes()).padStart(2,'0') : '') + ' Uhr'; };
   const A = R.alerts && R.alerts.alerts;
   if(A){
     const now = Date.now(), rank = {extreme:4, severe:3, moderate:2, minor:1};
@@ -1910,7 +1917,7 @@ function wetterWarn(R){
              if((rank[a.severity]||0) > (rank[b.severity]||0)){ b.severity = a.severity; b.description_de = a.description_de; b.instruction_de = a.instruction_de; } }
     }
     const act = Object.values(by).sort((a,b) => (rank[b.severity]||0) - (rank[a.severity]||0)).slice(0,3);
-    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>${esc(a.src || 'DWD')} · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires)} · antippen für Details</small>
+    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>${esc(a.src || 'DWD')} · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires, true)} · antippen für Details</small>
       <div class="more">${esc(a.description_de || '')}${a.instruction_de ? '\n\n' + esc(a.instruction_de) : ''}</div></div>`).join('');
   }
   // Ausland: Hinweise aus dem Modell-Konsens der nächsten 48 Stunden
@@ -1983,7 +1990,7 @@ function certainty(d){
     rows.push(['Tiefstwert', `wahrscheinlich ${span(d.range.lo[0], d.range.lo[1])}`]);
   }
   const wet = d.byModel.filter(x => x.psum != null && x.psum >= 1), dry = d.byModel.filter(x => x.psum != null && x.psum < 0.2);
-  const names = a => a.map(x => x.m.name).join(', ');
+  const names = a => a.map(x => shortName(x.m)).join(', ');   // gleiche Namen wie in der Tabelle darunter
   let rain = '';
   const few = d.byModel.length - wet.length - dry.length;   // dazwischen: nur wenig (0,2–1 mm)
   const n = d.byModel.length, mm1 = a => a.length === 1 ? `erwartet ${fmt1(a[0].psum)} mm` : 'erwarten mindestens 1 mm';
@@ -1997,7 +2004,7 @@ function certainty(d){
   const s = d.byModel.slice().sort((a,b)=>a.tmax-b.tmax);
   if(s.length > 2 && s[s.length-1].tmax - s[0].tmax >= 2){
     const most = s.length >= 5 && r0(s[s.length-2].tmax) - r0(s[1].tmax) < r0(s[s.length-1].tmax) - r0(s[0].tmax);
-    rows.push(['Je Dienst', `Höchstwert ${r0(s[0].tmax)}° <span>(${s[0].m.name})</span> bis ${r0(s[s.length-1].tmax)}° <span>(${s[s.length-1].m.name})</span>${most ? `, die meisten ${span(s[1].tmax, s[s.length-2].tmax).replace('etwa ', '')}` : ''}`]);
+    rows.push(['Je Dienst', `Höchstwert ${r0(s[0].tmax)}° <span>(${shortName(s[0].m)})</span> bis ${r0(s[s.length-1].tmax)}° <span>(${shortName(s[s.length-1].m)})</span>${most ? `, die meisten ${span(s[1].tmax, s[s.length-2].tmax).replace('etwa ', '')}` : ''}`]);
   }
   if(!badges.length && !rows.length) return '';
   return `<div class="dsec">Wie sicher ist die Vorhersage? <span class="dsub">8–20 Uhr</span></div>
@@ -2024,7 +2031,7 @@ function trackBlock(R){
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
     html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. Das wird ausgeglichen, getrennt nach Tageszeit und Wetterlage (klare, windstille Stunden extra).</p>`;
   if(S.alpha != null && S.alpha < 1)
-    html += `<p><b>Ortskorrektur abgeschwächt:</b> In den letzten Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
+    html += `<p><b>Ortskorrektur ${S.alpha === 0 ? 'ausgesetzt' : 'abgeschwächt'}:</b> In den letzten Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
       html += `<p><b>Wind:</b> Wind und Böen werden an die Messungen der Station angepasst (zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}).</p>`;
   if(S.rainK && Math.abs(1 - S.rainK) >= 0.15)
@@ -2066,7 +2073,7 @@ function modelTable(R){
     const err = R.W.d1[m.id]?.src === 'skill' ? R.W.d1[m.id].maeT : null;
     return `<div class="mrow" ${G}>
       <div class="n">${mLabel(m)}</div>
-      <div class="r">${err!=null? '±'+fmt1(err)+'°' : '<span class="muted">–</span>'}</div>
+      <div class="r">${err!=null? '±'+err.toLocaleString('de-DE', {minimumFractionDigits:1, maximumFractionDigits:1})+'°' : '<span class="muted">–</span>'}</div>
       ${ks.map(k => cell(k, m)).join('')}</div>`;
   }).join('');
   return `<div style="padding:4px 16px 0">
@@ -2197,6 +2204,9 @@ function aqPanel(Q){
 }
 function alertsBlock(R, AQ){
   const out = [...pegelAlerts()], H = R.hourly, i0 = R.nowIdx;
+  // Warnt der DWD schon vor Glätte bzw. Frost, wiederholt die App das nicht mit eigenem Hinweis (Zugspitze 27.12.2026: zweimal Glätte)
+  const dwd = ((R.alerts && R.alerts.alerts) || []).filter(a => Date.parse(a.expires || a.onset) > Date.now() && a.status === 'actual').map(a => String(a.event_de || '').toLowerCase());
+  const dwdIce = dwd.some(e => /glätte|glatteis/.test(e)), dwdFrost = dwd.some(e => /frost/.test(e));
   // Glätte und Frost in den nächsten 18 Stunden
   const nx = H.slice(i0, i0 + 18).filter(h => h.temp != null);
   const cold = nx.filter(h => h.temp <= 0.5);
@@ -2204,8 +2214,8 @@ function alertsBlock(R, AQ){
     const wetBefore = H.slice(Math.max(0, i0 - 6), i0 + 1).reduce((a,h) => a + (h.prcp||0), 0) >= 0.3;
     const wetCold = cold.some(h => (h.prcp||0) >= 0.1 && h.pr >= 0.3);
     const tmin = Math.min(...nx.map(h => h.temp)), first = cold[0].t.slice(11,13);
-    if(wetBefore || wetCold) out.push(['ice', first === R.hourly[i0].t.slice(11,13) ? 'Jetzt Glätte möglich' : `Glätte möglich ${atHour(first)}`, wetCold ? 'Niederschlag bei Frost' : 'nasse Straßen gefrieren']);
-    else if(tmin <= -0.5){
+    if(wetBefore || wetCold){ if(!dwdIce) out.push(['ice', first === R.hourly[i0].t.slice(11,13) ? 'Jetzt Glätte möglich' : `Glätte möglich ${atHour(first)}`, wetCold ? 'Niederschlag bei Frost' : 'nasse Straßen gefrieren']); }
+    else if(tmin <= -0.5 && !dwdFrost){
       // Frost schon jetzt: nur melden, wenn er neu ist (letzte 24 h nicht durchgehend frostig), dann mit Ende statt Beginn
       const nowCold = cold[0] === nx[0];
       const past = H.slice(Math.max(0, i0 - 24), i0).filter(h => h.temp != null);
@@ -2213,7 +2223,7 @@ function alertsBlock(R, AQ){
       if(!nowCold) out.push(['frost', `Frost bis ${r0(tmin)}°`, atHour(first)]);
       else if(!ongoing){
         const end = nx.find(h => h.temp > 0.5);
-        out.push(['frost', `Frost bis ${r0(tmin)}°`, end ? `bis etwa ${end.t.slice(11,13)} Uhr` : 'hält an']);
+        out.push(['frost', `Frost bis ${r0(tmin)}°`, end ? `bis etwa ${+end.t.slice(11,13)} Uhr` : 'hält an']);
       }
     }
   }
