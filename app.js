@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1326,6 +1326,18 @@ function snowFrac(h){
   if(h.temp != null){ if(h.temp >= 3) f = Math.min(f, 0.1); else if(h.temp <= -1) f = Math.max(f, 0.9); }
   return f;
 }
+// Farbe eines Niederschlagsbalkens aus dem Schneeanteil (mengengewichtet), nicht aus dem Wettersymbol: Das Symbol zeigt bei
+// wenig Niederschlag oft nur Wolken, der Balken war dann blau wie Regen – am 28.12.2026 sogar bei −8 ° auf der Zugspitze.
+// Gleiche Grenzen wie bei den Symbolen (Schnee ab Anteil 0,7, Schneeregen ab 0,3); bei sehr wenig Niederschlag zählt die Temperatur.
+function pcolOf(G){
+  let sw = 0, sp = 0;
+  for(const h of G){ const v = h.prcp || 0; if(v <= 0) continue;
+    let f = snowFrac(h);
+    if(f == null && h.temp != null) f = h.temp <= 0.5 ? 1 : h.temp >= 3 ? 0 : (3 - h.temp)/2.5;
+    if(f == null) continue; sw += f*v; sp += v; }
+  const f = sp > 0 ? sw/sp : 0;
+  return f >= 0.7 ? '#ff9fd6' : f >= 0.3 ? '#b49bff' : '#6fb6f2';
+}
 // Stärke von Niederschlag, überall gleich (DWD-Einteilung in mm je Stunde): Regen mäßig ab 2,5, stark ab 10; Schnee mäßig ab 1, stark ab 5
 const strength = (mmh, snow) => mmh >= (snow ? 5 : 10) ? 2 : mmh >= (snow ? 1 : 2.5) ? 1 : 0;
 const STRONG = ['Leichter', 'Mäßiger', 'Starker'];
@@ -1780,7 +1792,7 @@ function hourChart(hours, {cw = 54, first = null, iconSize = 30, wind = false, c
   const lbl = pts.map((p,j) => p ? `<text x="${p[0]}" y="${(p[1] - 7).toFixed(1)}" class="${out[j] ? 'o' : ''}">${r0(hours[j].temp)}°</text><circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.4"/>` : '').join('');
   // Regen: Höhe nach Menge (Wurzelskala, volle Höhe bei 2 mm/h), Farbe nach Art, Zahl = mm; unsichere Stunden blasser
   const bars = hours.map((h,j) => { const v = h.prcp || 0; if(v < 0.05 || (h.pr != null && h.pr < 0.2)) return '';
-    const k = hourCond(h).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
+    const col = pcolOf([h]);
     const bh = Math.max(2, Math.sqrt(Math.min(v, 2)/2)*(HR - 14)), op = h.pr != null ? 0.3 + 0.7*h.pr : 1;
     const pr = `<text x="${x(j)}" y="${HR - 1}" class="pr">${fmt1(v)}</text>`;
     return `<rect x="${x(j) - 9}" y="${(HR - 14 - bh).toFixed(1)}" width="18" height="${bh.toFixed(1)}" rx="2" fill="${col}" fill-opacity="${op.toFixed(2)}"/>${pr}`; }).join('');
@@ -1835,7 +1847,7 @@ function precipLine(d, di){
     const G = H.slice(j, j + step), v = G.reduce((s, h) => s + (h.prcp || 0), 0)/G.length;
     if(v < 0.03) continue;
     const prs = G.filter(h => h.pr != null).map(h => h.pr), pr = prs.length ? prs.reduce((s, x) => s + x, 0)/prs.length : null;
-    const k = hourCond(G[Math.floor(G.length/2)]).k, col = k.startsWith('snow') ? '#ff9fd6' : k === 'sleet' ? '#b49bff' : '#6fb6f2';
+    const col = pcolOf(G);
     const bh = Math.max(2.5, Math.sqrt(Math.min(v, 3)/3)*(HT - 3)), op = pr != null ? 0.25 + 0.75*pr : 1;
     bars += `<rect x="${(j*cw + 1).toFixed(1)}" y="${(HT - bh).toFixed(1)}" width="${(G.length*cw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${col}" fill-opacity="${op.toFixed(2)}"/>`;
   }

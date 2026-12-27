@@ -51,5 +51,7 @@ const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => se
     }catch(e){ console.log(JSON.stringify({name, fail: String(e).slice(0, 200), errs})); }
     await pg.close();
   }
-  await b.close();
+  // Schließen des Browsers hing in GitHub Actions (28.12.2026) – mit Zeitlimit und danach beenden
+  await withTimeout(b.close(), 10000, 'Browser schließen').catch(() => {});
+  process.exit(0);
 })();
