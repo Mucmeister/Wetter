@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-25.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-27.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -389,7 +389,7 @@ async function loadObs(lat, lon, elev){
   }
   // Nordamerika: nur selbst gesammelte Flughafen-Messwerte (Bright Sky hat dort keine Stationen)
   if(lon < -50 && lat > 15) return loadOwnObs(lat, lon, elev, OWN_OBS.filter(d => d.dir === 'metar'));
-  // Stadtstationen mit Vorrang im Umkreis (Hamburg: Uni-Stationen bis 8 km statt Flughafen Fuhlsbüttel)
+  // Stadtstationen mit Vorrang im Umkreis (Eintrag `prefer: <km>` in OWN_OBS; derzeit keine)
   for(const d of OWN_OBS.filter(d => d.prefer)){
     const ix = await ownIndex(d.dir);
     if(ix.some(s => km(lat, lon, s.lat, s.lon) <= d.prefer)){ const o = await loadOwnObs(lat, lon, elev, [d]); if(o && o.dist <= d.prefer) return o; }
@@ -473,7 +473,9 @@ async function uhiCorrect(lat, lon, dwdId, obs){
 }
 // Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
 // MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
-const OWN_OBS = [{dir:'hh', by:'Meteorologisches Institut der Universität Hamburg', prefer: 8}, {dir:'ch', by:'MeteoSchweiz'}, {dir:'pt', by:'IPMA (Portugal)'}, {dir:'at', by:'GeoSphere Austria', base: AT_DATA, near: inAT}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
+// Hamburg: Vorrang der Uni-Stadtstation Uhlenhorst am 27.12.2026 entfernt – Rückrechnung 14 Tage brachte ≤ 0,05° (Vorlauf 1–5),
+// die Station misst im Mittel nur 0,2° wärmer als Fuhlsbüttel, und die Uni-Diagramme fielen zweimal tagelang aus (04.–09.12., ab 23.12.).
+const OWN_OBS = [{dir:'hh', by:'Meteorologisches Institut der Universität Hamburg'}, {dir:'ch', by:'MeteoSchweiz'}, {dir:'pt', by:'IPMA (Portugal)'}, {dir:'at', by:'GeoSphere Austria', base: AT_DATA, near: inAT}, {dir:'metar', by:'Flughafen-Wetterstation (METAR)'}];
 const inCH = (lat, lon) => lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
 const ownUrl = (dir, f) => ((OWN_OBS.find(d => d.dir === dir) || {}).base || `data/${dir}/`) + f + '?v=' + Math.floor(Date.now()/9e5);
 async function ownIndex(dir){

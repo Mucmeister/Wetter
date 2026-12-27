@@ -1,7 +1,8 @@
 name: Messwerte Hamburg (Uni-Stadtstationen)
 on:
-  schedule:
-    - cron: '35 * * * *'   # stündlich; die Diagramme der Uni Hamburg werden etwa stündlich neu erstellt
+  # stündliche Sammlung am 27.12.2026 abgeschaltet: Station wird nicht mehr bevorzugt (s. app.js OWN_OBS), Uni-Server seit 23.12. nicht erreichbar
+  # schedule:
+  #   - cron: '35 * * * *'
   workflow_dispatch:
   push:
     paths: ['tools/update-hh.py', '.github/workflows/hh.yml']
