@@ -36,6 +36,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - Live-Seite: `node tools/live-audit.js` (`ONLY=München,Wien` für einzelne Orte), Radarseite: `node tools/radar-check.js`
 - In GitHub Actions: Workflow „Rückblick analysieren“ (`hist-check.yml`) mit `script` und `only`; Ergebnis im Zweig `probe` (`hist.jsonl`, `err.txt`)
 - `eu-check.js` (Österreich/Italien, mit Varianten), `weight-test.js` (Gewichtungsvarianten)
+- Sichtprüfung beider Ansichten mit echten Daten: „Rückblick analysieren“ mit `script=review-shots.js` (`only` = Orte) → Bilder und Texte je Ort im Zweig `probe`; lokal mit `BASE='http://localhost:8765/index.html?v={t}#demo'` und `CHROME=/usr/bin/google-chrome`
 
 ## Offene Prüfungen
 - GeoSphere-Modell in Klagenfurt und Graz (im Dezember 2026 leicht schlechter): 08.01.2027
