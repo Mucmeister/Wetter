@@ -11,6 +11,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 ## Aufbau
 - `app.js` (Seite), `index.html` (Gerüst, CSS), `sw.js` (Offline), `radar/` (eigene Regenradar-Seite), `tools/` (Sammler und Prüfskripte)
 - Ansicht „Einfach“ (Standard) / „Ausführlich“: Klasse `body.simple`, gemerkt in `wx:view`; ausgeblendet wird per CSS (Block am Ende von `index.html`). Prüfskripte mit Playwright setzen `wx:view` auf `"d"`.
+- Aktuelle Flughafen-Messung (METAR) für Nordamerika und Lissabon: alle 10 Min. von `tools/update-at.js` in den Zweig `at` (`now.json`), Liste in `tools/metar-na.json` (auch für die stündlichen Reihen in `update-metar.js`).
 - Messwerte in `main` unter `data/`: `lmu.json`, `ch`, `hh`, `pt`, `metar` (Nordamerika, Zürich, Lissabon, Italien), `pegel`
 
 ## Zweige mit Daten (nicht löschen; ohne Verlauf, werden überschrieben)
@@ -27,7 +28,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 ## Datenquellen und Eigenheiten
 - Bright Sky füllt Lücken mit Werten anderer Stationen; die echte Quelle steht in `fallback_source_ids` (→ `bsSource`).
 - Bright-Sky-Radar liefert außerhalb der Reichweite 0 statt „keine Daten“ (→ `inDwdRadar`).
-- Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte.
+- Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte. Seit 28.12.2026 Wahl nach Entfernung und Höhe (100 m zählen wie 20 km; Wechsel nur bei mehr als 2 Punkten Vorsprung), aktueller Messwert im Kopf von derselben Station (≤ 20 km). Prüfen mit `station-check.js` (alt gegen Zweig).
 - Open-Meteo hat Minuten-, Stunden- und Tageslimits je IP-Adresse: Tests über viele Orte in GitHub Actions laufen lassen.
 
 - Hochwasserwarnungen (HND Bayern): Die Warntexte sind urheberrechtlich geschützt, deshalb nur Stufe, Gebiet und Gültigkeit übernehmen und verlinken.
