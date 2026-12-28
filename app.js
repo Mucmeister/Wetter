@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.10';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.11';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1635,7 +1635,7 @@ function render(place, R){
       <p><b>Tageswerte</b> gelten für 8–20 Uhr. Tippe auf einen Tag für Details und alle Einzelvorhersagen.</p>
       <p><b>Niederschlagswahrscheinlichkeit und Spannen</b> stammen aus ${Object.values(R.members).reduce((s,m)=>s+m.P.length,0)} leicht variierten Rechenläufen von Google, ECMWF und DWD. Die Sicherheit der Temperatur richtet sich nach der Breite der Spanne, in der 8 von 10 Läufen liegen: bis 1,5° sehr sicher, bis 3° sicher, bis 4,5° etwas unsicher, bis 6° unsicher, darüber sehr unsicher. Beim Niederschlag zählt, wie klar die Wahrscheinlichkeit zu „ja“ oder „nein“ neigt: ab 90 % bzw. bis 10 % sehr sicher, ab 80 %/bis 20 % sicher, ab 65 %/bis 35 % etwas unsicher, dazwischen unsicher.${R.ST && R.ST.elev!=null ? ` Ort auf ${Math.round(R.ST.elev)} m Höhe${R.ST.hilly? '; im bergigen Gelände zählen fein aufgelöste Vorhersagen (ICON-D2, AROME) in den ersten Tagen mehr':''}.`:''}</p>
       <p class="muted">Google WeatherNext liefert keine Archivdaten; es geht mit festem Anteil ein und erhält die durchschnittliche Ortskorrektur der anderen Vorhersagen.</p>
-      ${R.per[MOS.id] && R.mos ? `<p class="muted"><b>DWD MOSMIX</b> ist keine eigene Wetterberechnung, sondern die vom Deutschen Wetterdienst statistisch an Messstationen angepasste Vorhersage (Station ${esc(umlaut(String(R.mos.src.name).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())))}, ${fmt1(R.mos.src.dist)} km). ${R.mosSame ? 'Weil sie für genau die Station rechnet, an der hier gemessen wird, zählt sie für heute bis übermorgen stärker (45 % bzw. 30 %), danach mit rund 11 %. So hat sie in der Rückrechnung am besten getroffen.' : 'Sie rechnet für eine andere Station als die, an der hier gemessen wird, und zählt deshalb mit rund 11 %.'}</p>` : ''}
+      ${R.per[MOS.id] && R.mos ? `<p class="muted"><b>DWD MOSMIX</b> ist keine eigene Wetterberechnung, sondern die vom Deutschen Wetterdienst statistisch an Messstationen angepasste Vorhersage (Station ${esc(umlaut(String(R.mos.src.name).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())))}, ${fmt1(R.mos.src.dist)} km). Bis Tag 3 zählt sie mit rund ${Math.round(MOS_SHARE.d1*100)} %, danach mit rund ${Math.round(MOS_SHARE.d4*100)} %.</p>` : ''}
     </div>
     </div>
   </div>
