@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1430,7 +1430,8 @@ const DIRS = ['Nord','Nordost','Ost','Südost','Süd','Südwest','West','Nordwes
 const dirName = d => DIRS[Math.round(d/45) % 8];
 const windArrow = d => `<svg class="warr" viewBox="0 0 24 24" style="transform:rotate(${Math.round(d+180)}deg)" aria-hidden="true"><path d="M12 3v16M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 12 12)"/></svg>`;
 // Wird an diesem Tag (8–20 Uhr) Hochnebel erwartet? Mindestens 3 Stunden mit tiefer Bewölkung ohne Front darüber
-const fogDay = d => (d && d.fullDay ? d.fullDay.hours : []).filter(h => { const hr = +h.t.slice(11,13); return hr >= 8 && hr < 20 && h.stratus; }).length >= 3;
+// nicht an Regentagen (≥ 50 %): dann bestimmt der Regen das Wetter, nicht der Nebel (München 28.12.2026: Hinweis trotz 90 % Regen und Sturmböen)
+const fogDay = d => !!d && pct(d) < 50 && (d.fullDay ? d.fullDay.hours : []).filter(h => { const hr = +h.t.slice(11,13); return hr >= 8 && hr < 20 && h.stratus; }).length >= 3;
 // Sonnenstunden: erwartet gegenüber astronomisch möglich (Sonnenaufgang bis -untergang)
 function sunPossible(R, day, k){
   if(!R.sun || !R.sun.rise[k] || day.sunDay == null) return '';
@@ -2551,7 +2552,12 @@ async function load(force){
     };
     await Promise.all([
       data.liveP ? data.liveP.then(L => patch(L)).catch(() => {}) : null,
-      data.statsP ? data.statsP.then(N => { if(N) patch({stats: N}); }).catch(() => {}) : null,
+      data.statsP ? data.statsP.then(N => { if(!N) return; patch({stats: N});
+        // erste Prüfung an diesem Ort: Station nach Entfernung und Höhe steht jetzt fest – aktuellen Messwert von ihr holen, falls er von einer anderen kam
+        const C = cur.current, s0 = C && C.weather && (C.sources || []).find(x => x.id === bsSource(C.weather, 'temperature'));
+        if(N.station && N.station.dwd && s0 && s0.dwd_station_id !== N.station.dwd)
+          return stCur(p.lat, p.lon).then(c => { const s1 = c && (c.sources || []).find(x => x.id === bsSource(c.weather, 'temperature')); if(s1 && s1.dwd_station_id === N.station.dwd && my === loadSeq) patch({current: c}); });
+      }).catch(() => {}) : null,
       data.ensLate ? data.ensLate.then(E => { if(E) patch({ens: E}); }).catch(() => {}) : null,
       (radarEng && radarEng.place(), null),
       data.mos ? null : loadMOS(p.lat, p.lon, data.fc && data.fc.elevation).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
