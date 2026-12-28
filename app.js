@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.5';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.6';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1552,8 +1552,8 @@ function render(place, R){
     <div class="place-row"><div class="place">${esc(place.name)}</div><button class="star ${isFav(place)?'on':''}" id="star" aria-label="Favorit">${isFav(place)?'★':'☆'}</button></div>
     ${favDots(place)}
     <div class="temp">${r0(c.temp)}°</div>
-    ${measuredLine(R.curObs)}
     ${feelLine(c)}
+    ${measuredLine(R.curObs)}
     <div class="cond">${hc.txt}</div>
     <div class="daybox">
       <div class="dlbl">${hlLabel}</div>
@@ -2340,9 +2340,10 @@ function measuredLine(o){
   const m = Math.round(o.age);
   return `<div class="measured">Gemessen ${wo}, ${m < 2 ? 'gerade eben' : `vor ${m} Minuten`}</div>`;
 }
-// „Gefühlt −6° · Wind lässt es kälter wirken“ – nur wenn die gefühlte Temperatur mindestens 2° abweicht
+// „Gefühlt −6°“ direkt unter der großen Temperatur, in beiden Ansichten (Wunsch Christian 28.12.2026) – nur ab FEEL_MIN Grad Abweichung (0 = immer)
+const FEEL_MIN = 2;
 function feelLine(c){
-  const f = feelsOf(c); if(f == null || c.temp == null || Math.abs(f - c.temp) < 2) return '';
+  const f = feelsOf(c); if(f == null || c.temp == null || Math.abs(f - c.temp) < FEEL_MIN) return '';
   return `<div class="feel">Gefühlt ${r0(f)}°</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
