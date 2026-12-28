@@ -11,6 +11,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 
 ## Aufbau
 - `impressum.html`, `datenschutz.html` mit `recht.css` und `kontakt.js`; der Service Worker lässt sie aus
+- `googleec646ef27dce16ea.html`: Bestätigung für die Google Search Console, nicht löschen (ohne `noindex`, Inhalt genau so vorgegeben)
 - `app.js` (Seite), `index.html` (Gerüst, CSS), `sw.js` (Offline), `radar/` (eigene Regenradar-Seite), `tools/` (Sammler und Prüfskripte)
 - Ansicht „Einfach“ (Standard) / „Ausführlich“: Klasse `body.simple`, gemerkt in `wx:view`; ausgeblendet wird per CSS (Block am Ende von `index.html`). Prüfskripte mit Playwright setzen `wx:view` auf `"d"`.
 - Aktuelle Flughafen-Messung (METAR) für Nordamerika und Lissabon: alle 10 Min. von `tools/update-at.js` in den Zweig `at` (`now.json`), Liste in `tools/metar-na.json` (auch für die stündlichen Reihen in `update-metar.js`).
