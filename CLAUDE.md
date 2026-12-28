@@ -6,9 +6,11 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - Bei jeder Änderung an der Seite `BUILD` in `app.js` und `version.txt` gleich hochzählen (JJJJ-MM-TT.n). `STATS_VER` nur, wenn sich die Prüfrechnung ändert.
 - Was Christian im Gespräch beauftragt: testen, dann direkt auf `main`. Der tägliche automatische Check arbeitet nur mit Pull Requests.
 - Gewichte und Modelle nur ändern, wenn eine Rückrechnung an der Mehrheit der Orte besser ist. Ergebnis als Kommentar an die Stelle im Code.
-- Neue Datenquellen aus dem Browser: Adresse in der Content-Security-Policy in `index.html` ergänzen, Quelle und Lizenz in der Fußzeile nennen.
+- Neue Datenquellen aus dem Browser: Adresse in der Content-Security-Policy in `index.html` ergänzen, Quelle und Lizenz in der Fußzeile nennen, außerdem als Empfänger in `datenschutz.html` ergänzen (Stand-Datum anpassen).
+- Die Seite soll nicht in Suchmaschinen erscheinen: Jede HTML-Seite trägt `noindex` (nicht zusätzlich per `robots.txt` sperren, sonst wird es nicht gelesen). Name und Anschrift stehen nur kodiert in `kontakt.js`, nie im Klartext in Dateien oder Commits.
 
 ## Aufbau
+- `impressum.html`, `datenschutz.html` mit `recht.css` und `kontakt.js`; der Service Worker lässt sie aus
 - `app.js` (Seite), `index.html` (Gerüst, CSS), `sw.js` (Offline), `radar/` (eigene Regenradar-Seite), `tools/` (Sammler und Prüfskripte)
 - Ansicht „Einfach“ (Standard) / „Ausführlich“: Klasse `body.simple`, gemerkt in `wx:view`; ausgeblendet wird per CSS (Block am Ende von `index.html`). Prüfskripte mit Playwright setzen `wx:view` auf `"d"`.
 - Aktuelle Flughafen-Messung (METAR) für Nordamerika und Lissabon: alle 10 Min. von `tools/update-at.js` in den Zweig `at` (`now.json`), Liste in `tools/metar-na.json` (auch für die stündlichen Reihen in `update-metar.js`).

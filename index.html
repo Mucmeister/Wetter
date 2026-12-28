@@ -13,6 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0c2029">
 <meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex, nofollow, noarchive"><!-- Christian möchte die Seite nicht in Suchmaschinen (28.12.2026). Nicht zusätzlich per robots.txt sperren, sonst wird noindex nicht gelesen. -->
 <title>Aussichten – Wettervorhersage</title>
 <meta name="description" content="Vergleicht viele Wetterdienste, prüft sie an echten Messwerten und zeigt dir die zuverlässigste Vorhersage. Mit Regenradar und Warnungen.">
 <link rel="canonical" href="https://aussichten.app/">
@@ -209,6 +210,7 @@ body.mapopen{overflow:hidden}
 .explain p+p{margin-top:8px}
 .foot{font-size:12px;color:var(--fg3);text-align:center;line-height:1.6;margin-top:18px}
 .foot a{color:var(--fg2)}
+.foot.legal{margin-top:4px}.foot.legal a{display:inline-block;padding:8px 6px}
 /* Suche */
 .sheet{position:fixed;inset:0;background:rgba(10,16,28,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
   display:none;z-index:1000;padding:calc(env(safe-area-inset-top) + 14px) 16px 16px}
@@ -552,6 +554,7 @@ body.simple .sday .hchart{margin-top:4px}
     <button class="iconbtn" id="btnSearch" aria-label="Ort suchen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
   </div>
   <div id="app"><div class="loading"><div class="spin"></div>Lade Vorhersagen …</div></div>
+  <div class="foot legal"><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a></div>
 </div>
 
 <div class="sheet" id="sheet">

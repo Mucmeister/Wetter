@@ -1,7 +1,7 @@
 // Service Worker: lässt die Wetter-App sofort starten und offline den letzten Stand zeigen.
 // Seite selbst: erst Netz (damit Updates sofort ankommen), sonst Cache.
 // Bibliotheken & Icons: aus dem Cache. Wetterdaten: nie hier (die App speichert sie selbst).
-const CACHE = 'wetter-v12';
+const CACHE = 'wetter-v13';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/fonts/fonts.css'];
 
@@ -24,6 +24,7 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET') return;
   const url = new URL(req.url);
   if(url.pathname.includes('/radar/')) return;                  // Radarseite hat ihren eigenen Service Worker
+  if(/\/(impressum|datenschutz)\.html$|\/(kontakt\.js|recht\.css)$/.test(url.pathname)) return;   // Rechtstexte immer direkt aus dem Netz (nie als Startseite speichern)
   const sameOrigin = url.origin === location.origin;
   // Seite: Netz zuerst
   if(req.mode === 'navigate' || (sameOrigin && url.pathname.endsWith('.html'))){
