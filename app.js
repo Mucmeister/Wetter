@@ -1624,17 +1624,16 @@ function render(place, R){
     <div class="teaser">${teaser(R)}</div>
     <div class="foldbody">
     <div class="explain">
-      <p>Statt einem einzelnen Wetterdienst zu vertrauen, kombiniert diese Seite <b>${R.avail.length} Vorhersagen</b> großer Wetterdienste, drei davon mit KI berechnet. Jede wird laufend mit echten Messwerten verglichen: Wer an diesem Ort zuletzt besser lag, bekommt mehr <b>Anteil</b>, und typische Fehler werden herausgerechnet.</p>
+      <p>Diese Seite kombiniert <b>${R.avail.length} Vorhersagen</b> großer Wetterdienste, drei davon mit KI berechnet. Wer an diesem Ort zuletzt besser lag, zählt mehr. Typische Fehler werden herausgerechnet.</p>
     </div>
     ${trackBlock(R)}
     ${modelTable(R)}
     <div class="explain">
-      <p><b>Fehler:</b> So weit lag die Vorhersage hier in den letzten 4 Wochen im Schnitt daneben (Temperatur für den nächsten Tag, ohne Ortskorrektur). Der Anteil richtet sich nach dem Fehler, der nach der Ortskorrektur bleibt.</p>
-      <p><b>Anteil:</b> wie stark die Vorhersage in die App-Prognose eingeht. In den ersten Tagen zählt die Mischung, die hier zuletzt am besten traf, getrennt für Tag und Nacht. Ab Tag 4 zählt je zur Hälfte diese örtliche Mischung und die langfristig beste Gewichtung für Deutschland (vorn ECMWF AIFS). Das traf in der Rückrechnung an 23 Orten besser als jede der beiden allein. „Tag“ meint dabei Stunden ab jetzt: Tag 4 beginnt 4 × 24 Stunden später.</p>
-      ${R.curObs ? `<p><b>Aktuelle Temperatur:</b> ${fmt1(R.curObs.t).replace('-', '−')}°, gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}.</p>` : ''}
-      <p><b>Tageswerte</b> gelten für 8–20 Uhr. Tippe auf einen Tag für Details und alle Einzelvorhersagen.</p>
-      <p><b>Niederschlagswahrscheinlichkeit und Spannen</b> stammen aus ${Object.values(R.members).reduce((s,m)=>s+m.P.length,0)} leicht variierten Rechenläufen von Google, ECMWF und DWD. Die Sicherheit der Temperatur richtet sich nach der Breite der Spanne, in der 8 von 10 Läufen liegen: bis 1,5° sehr sicher, bis 3° sicher, bis 4,5° etwas unsicher, bis 6° unsicher, darüber sehr unsicher. Beim Niederschlag zählt, wie klar die Wahrscheinlichkeit zu „ja“ oder „nein“ neigt: ab 90 % bzw. bis 10 % sehr sicher, ab 80 %/bis 20 % sicher, ab 65 %/bis 35 % etwas unsicher, dazwischen unsicher.${R.ST && R.ST.elev!=null ? ` Ort auf ${Math.round(R.ST.elev)} m Höhe${R.ST.hilly? '; im bergigen Gelände zählen fein aufgelöste Vorhersagen (ICON-D2, AROME) in den ersten Tagen mehr':''}.`:''}</p>
-      <p class="muted">Google WeatherNext liefert keine Archivdaten; es geht mit festem Anteil ein und erhält die durchschnittliche Ortskorrektur der anderen Vorhersagen.</p>
+      <p><b>Fehler:</b> So weit lag die Vorhersage hier zuletzt im Schnitt daneben (Temperatur am nächsten Tag, vor der Ortskorrektur).</p>
+      <p><b>Anteil:</b> Bis Tag 3 zählt, wer hier zuletzt am besten traf. Ab Tag 4 zählt zur Hälfte auch, wer in Deutschland langfristig am besten ist.</p>
+      ${R.curObs ? `<p><b>Aktuelle Temperatur:</b> gemessen an ${R.curObs.name.startsWith('LMU') ? 'der ' : 'der Station '}${esc(R.curObs.name)}.</p>` : ''}
+      <p><b>Sicherheit:</b> Grundlage sind ${Object.values(R.members).reduce((s,m)=>s+m.P.length,0)} leicht variierte Rechenläufe von Google, ECMWF und DWD. Je ähnlicher ihre Ergebnisse, desto sicherer die Vorhersage.</p>
+      <p class="muted"><b>Google WeatherNext</b> hat einen festen Anteil, weil frühere Vorhersagen zum Vergleich fehlen.</p>
       ${R.per[MOS.id] && R.mos ? `<p class="muted"><b>DWD MOSMIX</b> ist keine eigene Wetterberechnung, sondern die vom Deutschen Wetterdienst statistisch an Messstationen angepasste Vorhersage (Station ${esc(umlaut(String(R.mos.src.name).toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())))}, ${fmt1(R.mos.src.dist)} km). ${R.mosSame ? 'Weil sie für genau die Station rechnet, an der hier gemessen wird, zählt sie für heute bis übermorgen stärker (45 % bzw. 30 %), danach mit rund 11 %. So hat sie in der Rückrechnung am besten getroffen.' : 'Sie rechnet für eine andere Station als die, an der hier gemessen wird, und zählt deshalb mit rund 11 %.'}</p>` : ''}
     </div>
     </div>
@@ -1740,7 +1739,7 @@ function histChart(d){
             + `<text x="${(x(WIN_START)+x(WIN_END))/2}" y="9" text-anchor="middle" class="wl">Tageswerte 8–20 Uhr</text>`;
   const ticks = [[0,'0 Uhr','start'],[6,'6','middle'],[12,'12','middle'],[18,'18','middle'],[23,'24','end']].map(([h,t,a]) => `<text x="${x(h)}" y="${Hb+13}" text-anchor="${a}">${t}</text>`).join('');
   return `<svg class="histchart" viewBox="0 0 ${W} ${Hb+16}">${win}${grid}${pgrid}${pbars}${line(d.ourH, 'stroke="#d9b26f" stroke-width="2" stroke-dasharray="5 4"')}${line(d.obsH, 'stroke="#f3eee4" stroke-width="2.4" stroke-linejoin="round"')}${ticks}</svg>
-    <div class="histleg"><span><i class="m"></i>gemessen</span><span><i class="f"></i>App-Prognose vom Vortag</span>${wetDay ? '<span><i class="r"></i>Niederschlag an der Wetterstation gemessen</span>' : '<span>kein Niederschlag</span>'}</div>`;
+    <div class="histleg"><span><i class="m"></i>gemessen</span><span><i class="f"></i>App-Prognose vom Vortag</span>${wetDay ? '<span><i class="r"></i>Niederschlag gemessen</span>' : '<span>kein Niederschlag</span>'}</div>`;
 }
 // Rangregel im Rückblick: zuerst Hoch+Tief (gerundet), bei Gleichstand Niederschlag (0,1 mm), dann exakte Temperatur-Abweichung
 function histCmp(o){
@@ -1769,13 +1768,13 @@ function histDetail(H, k){
   return `${nav}
     ${histChart(d)}
     <div class="dline">App-Prognose: Höchstwert ${dv(f.tmax, o.tmax)}, Tiefstwert ${dv(f.tmin, o.tmin)}${rainV ? ', ' + rainV : ''}.</div>
-    ${H.standing ? `<div class="dline" style="margin-top:6px">Bilanz der letzten ${H.standing.days} Tage: App-Prognose auf <b>Platz ${H.standing.place} von ${H.standing.of}</b> <span>(Durchschnitt der Tagesplätze, gleiche Regel wie unten)</span>.</div>` : ''}
+    ${H.standing ? `<div class="dline" style="margin-top:6px">Bilanz der letzten ${H.standing.days} Tage: App-Prognose auf <b>Platz ${H.standing.place} von ${H.standing.of}</b>.</div>` : ''}
     <div class="dsec">Vorhersagen vom Vortag (8–20 Uhr)</div>
     <div class="hrow head"><div class="n"></div><div>Tief</div><div>Hoch</div><div>mm</div></div>
     <div class="hrow obs"><div class="n"><i class="rank"></i>Gemessen</div><div>${r0(o.tmin)}°</div><div>${r0(o.tmax)}°</div><div>${o.rain == null ? '–' : fmt1(o.rain)}</div></div>
     <div class="hrow cons"><div class="n">${place(appM)}App-Prognose</div><div>${r0(f.tmin)}°</div><div>${r0(f.tmax)}°</div><div>${f.rain == null ? '–' : fmt1(f.rain)}</div></div>
     ${rows}
-    <div class="hint" style="margin-top:6px"><i class="rank r1">1</i><i class="rank r2">2</i><i class="rank r3">3</i> Platz nach Treffsicherheit bei Hoch und Tief, bei Gleichstand entscheidet der Niederschlag. An der Wetterstation gemessener Niederschlag (${esc(st ? st.name : 'Wetterstation')}).</div>`;
+    <div class="hint" style="margin-top:6px"><i class="rank r1">1</i><i class="rank r2">2</i><i class="rank r3">3</i> Platz nach Hoch und Tief, bei Gleichstand nach Niederschlag.${st ? ` Gemessen: ${esc(st.name)}.` : ''}</div>`;
 }
 
 // Tagesdetail: Inhalt wird beim ersten Öffnen erzeugt
@@ -1812,7 +1811,7 @@ function dayDetail(d, i){
     <div class="mrow cons"><div class="n">App-Prognose</div><div class="r">${r0(d.tmin)}°</div>${bar(d.tmin,d.tmax)}<div>${r0(d.tmax)}°</div><div class="r">${fmt1(d.psum)}</div><div></div></div>
     <div class="mcap">Anteil an der App-Prognose</div>
     ${rows}
-    <div class="mnote">Der Anteil gilt für die Temperatur. Beim Niederschlag gewichtet die App die Dienste getrennt danach, wie gut sie hier zuletzt beim Regen lagen.</div>`;
+    <div class="mnote">Der Anteil gilt für die Temperatur, für Niederschlag wird eigens gewichtet.</div>`;
 }
 
 // Tagesdetail der einfachen Ansicht: nur die Vorhersage (Stunden mit Symbol und Temperatur, Tageswerte), keine Einzelvorhersagen
@@ -1963,7 +1962,7 @@ function floodBlock(R){
   const kreis = +c.slice(3, 6), now = Date.now(), fmtT = iso => { const d = new Date(iso); return WD[d.getDay()] + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
   const L = {1:['minor','Vorwarnung Hochwasser','Mit steigenden Wasserständen ist zu rechnen.'], 2:['moderate','Hochwasserwarnung','Flüsse und Bäche können über die Ufer treten.'], 3:['severe','Hochwasserwarnung für bebaute Gebiete','Auch Häuser und Straßen können überflutet werden.']};
   return state.flood.list.filter(w => w.ids.includes(kreis) && Date.parse(w.until) > now && L[w.level]).sort((a,b) => b.level - a.level).slice(0, 2).map(w => { const [cls, t, tx] = L[w.level];
-    return `<div class="warn ${cls}"><b>⚠︎ ${t}</b><small>HND Bayern · ${Date.parse(w.from) > now ? 'ab ' + fmtT(w.from) + ' ' : ''}bis ${fmtT(w.until)} · antippen für Details</small>
+    return `<div class="warn ${cls}"><b>⚠︎ ${t}</b><small>HND Bayern · ${Date.parse(w.from) > now ? 'ab ' + fmtT(w.from) + ' ' : ''}bis ${fmtT(w.until)} · Details ›</small>
       <div class="more">${tx} Gilt für ${esc(w.area)}.${w.issued ? ` Ausgegeben am ${fmtT(w.issued)} Uhr vom ${esc(w.office)}.` : ''}\n\n<a href="https://www.hnd.bayern.de/warnungen?id=${+w.id}&amp;warnungstyp=wwa" target="_blank" rel="noopener">Amtlichen Warntext lesen</a></div></div>`; }).join('');
 }
 function warnBlock(R){ return floodBlock(R) + wetterWarn(R); }
@@ -1983,7 +1982,7 @@ function wetterWarn(R){
              if((rank[a.severity]||0) > (rank[b.severity]||0)){ b.severity = a.severity; b.description_de = a.description_de; b.instruction_de = a.instruction_de; } }
     }
     const act = Object.values(by).sort((a,b) => (rank[b.severity]||0) - (rank[a.severity]||0)).slice(0,3);
-    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>${esc(a.src || 'DWD')} · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires, true)} · antippen für Details</small>
+    return act.map(a => `<div class="warn ${a.severity}"><b>⚠︎ ${esc(cap(a.event_de))}</b><small>${esc(a.src || 'DWD')} · ${Date.parse(a.onset) > now ? 'ab ' + fmtT(a.onset) + ' ' : ''}bis ${fmtT(a.expires, true)} · Details ›</small>
       <div class="more">${esc(a.description_de || '')}${a.instruction_de ? '\n\n' + esc(a.instruction_de) : ''}</div></div>`).join('');
   }
   // Ausland: Hinweise aus dem Modell-Konsens der nächsten 48 Stunden
@@ -1995,8 +1994,8 @@ function wetterWarn(R){
   const tx = Math.max(...H.map(h => h.temp ?? -99)), tn = Math.min(...H.map(h => h.temp ?? 99));
   if(tx >= 32) out.push(`Hitze bis ${r0(tx)}°`); if(tn <= -10) out.push(`Strenger Frost bis ${r0(tn)}°`);
   if(!out.length) return '';
-  return `<div class="warn hint"><b>Hinweis: ${out.join(' · ')}</b><small>Aus den Wettermodellen, keine amtliche Warnung · antippen</small>
-    <div class="more">Für diesen Ort liegen keine amtlichen Warnungen vor, weil die App sie nur für Deutschland und Österreich abruft. Amtliche Warnungen für Europa: meteoalarm.org</div></div>`;
+  return `<div class="warn hint"><b>Hinweis: ${out.join(' · ')}</b><small>Keine amtliche Warnung · Details ›</small>
+    <div class="more">Amtliche Warnungen zeigt die App nur für Deutschland und Österreich. Übriges Europa: meteoalarm.org</div></div>`;
 }
 // Warntitel des DWD (GROSSBUCHSTABEN) in normale Schreibweise: Hauptwörter groß, Eigenschaftswörter und Bindewörter klein
 const cap = t => String(t||'').toLowerCase().split(' ').map((w, i) => i && /^(mit|und|oder|vor|von|bis|(extrem|heftig|schwer|stark|leicht|orkanartig|ergiebig|streng|mäßig)(e|er|es|em|en)?)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -2082,26 +2081,28 @@ function certainty(d){
 function teaser(R){
   const T = R.ST && R.ST.track;
   const base = `${R.avail.length} Vorhersagen, gewichtet nach Treffsicherheit`;
-  if(T && (1 - T.ours/T.avg) >= 0.05) return `${base} · zuletzt <b>${Math.round((1 - T.ours/T.avg)*100)} % genauer</b> als der Durchschnitt der Einzelvorhersagen. Antippen für Details.`;
-  if(R.ST && R.ST.station) return `${base}, geprüft an der Messstation ${esc(R.ST.station.name)}. Antippen für Details.`;
-  return `${base}. Antippen für Details.`;
+  if(T && (1 - T.ours/T.avg) >= 0.05) return `${base} · zuletzt <b>${Math.round((1 - T.ours/T.avg)*100)} % genauer</b> als der Durchschnitt.`;
+  if(R.ST && R.ST.station) return `${base}, geprüft an der Messstation ${esc(R.ST.station.name)}.`;
+  return `${base}.`;
 }
 
 function trackBlock(R){
   const S = R.ST;
-  if(!S || !S.station) return `<div class="explain"><p>Für diesen Ort gibt es keine Messstation in der Nähe (höchstens 25 km, ähnliche Höhe). Die Vorhersagen werden deshalb untereinander verglichen statt an echten Messwerten.</p></div>`;
+  if(!S || !S.station) return `<div class="explain"><p>Für diesen Ort gibt es keine Messstation in der Nähe. Die Vorhersagen werden deshalb nur untereinander verglichen.</p></div>`;
   const st = S.station, T = S.track;
   const where = `<b>${esc(st.name)}</b> (${st.by}, ${fmt1(st.dist)} km entfernt${st.elev!=null? ', '+Math.round(st.elev)+' m':''})`;
   let html = `<div class="explain"><p>Geprüft an echten Messwerten: ${where}.</p>`;
-  if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station liegt im Stadtgebiet von ${esc(st.uhi.city)}, dieser Ort aber außerhalb. Städte sind vor allem nachts wärmer als das Umland – hier im Jahresmittel nachts um ${fmt1(st.uhi.night)}°, im Sommer mehr. Die Messwerte werden deshalb um diesen Betrag (je Monat und Uhrzeit) verringert, bevor sie mit den Vorhersagen verglichen werden.</p>`;
+  if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station steht in ${esc(st.uhi.city)}, dieser Ort liegt außerhalb. Städte sind nachts wärmer (hier im Schnitt ${fmt1(st.uhi.night)}°), das wird herausgerechnet.</p>`;
+  // Ortskorrektur in einem Absatz: wie weit die Vorhersagen danebenlagen und wie viel davon zurzeit ausgeglichen wird
+  const damped = S.alpha != null && S.alpha < 1, pc = damped ? Math.round(S.alpha*100) : 100;
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
-    html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. Das wird ausgeglichen, getrennt nach Tageszeit und Wetterlage (klare, windstille Stunden extra).</p>`;
-  if(S.alpha != null && S.alpha < 1)
-    html += `<p><b>Ortskorrektur ${S.alpha === 0 ? 'ausgesetzt' : 'abgeschwächt'}:</b> In den letzten Wochen hat sie hier nicht wie gewohnt geholfen, meist ist das die Folge eines Wetterumschwungs. ${S.alpha === 0 ? 'Sie ist deshalb zurzeit ausgesetzt.' : `Sie wirkt deshalb zurzeit nur zu ${Math.round(S.alpha*100)} %.`}</p>`;
+    html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. ${!damped ? 'Das wird ausgeglichen.' : `Das wird zurzeit ${pc === 0 ? 'nicht' : `nur zu ${pc} %`} ausgeglichen, weil die Korrektur zuletzt wenig geholfen hat.`}</p>`;
+  else if(damped)
+    html += `<p><b>Ortskorrektur:</b> zurzeit ${pc === 0 ? 'ausgesetzt' : `nur zu ${pc} % wirksam`}, weil sie zuletzt wenig geholfen hat.</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
-      html += `<p><b>Wind:</b> Wind und Böen werden an die Messungen der Station angepasst (zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}).</p>`;
+      html += `<p><b>Wind:</b> zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}, das wird ausgeglichen.</p>`;
   if(S.rainK && Math.abs(1 - S.rainK) >= 0.15)
-    html += `<p><b>Niederschlagskorrektur:</b> Die Vorhersagen erwarteten hier zuletzt rund ${Math.round(Math.abs(1 - S.rainK)*100)} % ${S.rainK < 1 ? 'zu viel' : 'zu wenig'} Niederschlag. Die Mengen werden entsprechend angepasst.</p>`;
+    html += `<p><b>Niederschlag:</b> Vorhergesagt wurden hier zuletzt rund ${Math.round(Math.abs(1 - S.rainK)*100)} % ${S.rainK < 1 ? 'zu viel' : 'zu wenig'}, das wird ausgeglichen.</p>`;
   html += `</div>`;
   if(T){
     const leads = T.leads || [{lead:1, ours:T.ours, avg:T.avg}];
@@ -2120,8 +2121,8 @@ function trackBlock(R){
         row('App', r.ours, true) + row('Ø alle', r.avg) + (r.best ? row(`Beste Einzelvorhersage${bm ? ` <span class="sub" style="white-space:nowrap">${shortName(bm)}</span>` : ''}`, r.best.hits) : '');
     }
     // Ehrlich erklären, wenn der einfache Durchschnitt zuletzt vorn lag (meist nach einem Wetterumschwung)
-    const worseNote = leads[0] && leads[0].ours > leads[0].avg ? `<div class="explain" style="padding-top:8px"><p>Hier lag zuletzt der einfache Durchschnitt vorn. Das passiert meist nach einem Wetterumschwung: Die Ortskorrektur lernt aus den letzten 30 Tagen, wie die Vorhersagen an diesem Ort danebenliegen, und zieht nach einem Wechsel eine Weile in die alte Richtung.${S.alpha != null && S.alpha < 1 ? ' Die App schwächt sie deshalb gerade ab.' : ''}</p></div>` : '';
-    html += `</div>${worseNote}<div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung Stunde für Stunde (kleiner ist besser). „Ø alle“ ist der einfache Durchschnitt aller Einzelvorhersagen ohne Ortskorrektur. „Unterschied“: um wie viel Prozent die Abweichung der App kleiner (besser) oder größer (schlechter) war. Niederschlag: an wie vielen Tagen die Vorhersage „Niederschlag“ (ab 0,5 mm) oder „trocken“ zwischen 8 und 20 Uhr stimmte. Für jeden Tag wurde nur genutzt, was vorher bekannt war. WeatherNext und MOSMIX fehlen in dieser Bilanz, weil es dafür keine früheren Vorhersagen zum Abruf gibt.</div>`;
+    const worseNote = leads[0] && leads[0].ours > leads[0].avg ? `<div class="explain" style="padding-top:8px"><p>Hier lag zuletzt der einfache Durchschnitt vorn. Das passiert meist nach einem Wetterumschwung, weil die Ortskorrektur aus den letzten 30 Tagen lernt.</p></div>` : '';
+    html += `</div>${worseNote}<div class="explain" style="padding-top:4px">Temperatur: mittlere Abweichung, kleiner ist besser. „Ø alle“: einfacher Durchschnitt der Vorhersagen. Niederschlag: ab 0,5 mm am Tag. WeatherNext und MOSMIX sind nicht enthalten.</div>`;
   }
   return html;
 }
@@ -2267,7 +2268,7 @@ function aqPanel(Q){
     <div class="aqsum">${sum}</div>
     <div class="aqchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg><div class="aqax">${ax}</div></div>
     <div class="aqrows"><div class="aqrow head"><div>Jetzt</div><div>Wert</div><div>Einstufung</div></div>${rows}</div>
-    <div class="dcap">Europäischer Luftqualitätsindex der EU-Umweltagentur. Berechnete Werte des Copernicus-Dienstes CAMS, keine Messung – an viel befahrenen Straßen ist die Belastung oft höher.</div></div>`;
+    <div class="dcap">Europäischer Luftqualitätsindex, berechnet, nicht gemessen. An viel befahrenen Straßen oft höher.</div></div>`;
 }
 function alertsBlock(R, AQ){
   const out = [...pegelAlerts()], H = R.hourly, i0 = R.nowIdx;
