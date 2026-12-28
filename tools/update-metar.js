@@ -6,15 +6,9 @@ const fs = require('fs');
 const path = require('path');
 
 const STATIONS = [
-  ['KBUR', 'Pasadena / Burbank'],        ['KLAX', 'Los Angeles (Flughafen)'],     ['KSFO', 'San Francisco'],
-  ['KBFI', 'Seattle (Boeing Field)'],    ['CYVR', 'Vancouver'],             ['CYYJ', 'Victoria'],
-  ['CYYC', 'Calgary'],                   ['CWZG', 'Banff'],                 ['KMDW', 'Chicago (Midway)'],
-  ['KMGN', 'Petoskey / Harbor Springs'], ['KDET', 'Detroit (City Airport)'],['KDCY', 'Washington, Indiana'],
-  ['KNYC', 'New York (Central Park)'],   ['CYTZ', 'Toronto (Billy Bishop)'],['CYUL', 'Montréal'],
-  ['KBTR', 'Baton Rouge'],
+  ...require('./metar-na.json'),   // Nordamerika und Lissabon (auch für die Momentanwerte in tools/update-at.js)
   // Europa ohne DWD-/SYNOP-Station in Bright Sky (Temperatur in ganzen Grad, kein Niederschlag in der Meldung)
   ['LSZH', 'Zürich (Flughafen Kloten)'],
-  ['LPPT', 'Lissabon (Flughafen)'],
   ...require('./metar-it.json'),   // Italien: keine frei abrufbaren landesweiten Stationsdaten ohne Konto
 ];
 const DIR = path.join(__dirname, '..', 'data', 'metar');

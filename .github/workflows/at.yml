@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/update-at.js', 'tools/metar-it.json', '.github/workflows/at.yml']
+    paths: ['tools/update-at.js', 'tools/metar-it.json', 'tools/metar-na.json', '.github/workflows/at.yml']
 permissions:
   contents: write
 concurrency:

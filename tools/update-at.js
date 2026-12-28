@@ -8,6 +8,8 @@ const path = require('path');
 const DIR = process.argv[2] || 'out-at';
 const API = 'https://dataset.api.hub.geosphere.at/v1/station', DS = 'tawes-v1-10min', KEEP_DAYS = 75;
 const IT = require('./metar-it.json');
+// Nordamerika und Lissabon: nur Momentanwerte (aktuelle Messung im Kopf der Seite); die Messreihen sammelt tools/update-metar.js stündlich
+const NA = require('./metar-na.json');
 const r1 = v => v == null ? null : Math.round(v*10)/10;
 const hourKey = ms => new Date(ms).toISOString().slice(0,13);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -86,11 +88,11 @@ async function now(list){
   const out = [], j = await get(`${API}/current/${DS}?parameters=TL,RR,FF,FFX&station_ids=${list.map(s => s.id).join(',')}`);
   if(j) for(const [id, z] of parse(j)){ const s = list.find(s => s.id === id), x = z.filter(x => x.t != null).pop(); if(s && x) out.push({id, name: s.name, lat: s.lat, lon: s.lon, h: s.elevation, t: x.t, p: x.p, time: new Date(x.ms).toISOString()}); }
   const nAT = out.length;
-  const m = await get(`https://aviationweather.gov/api/data/metar?ids=${IT.map(s => s[0]).join(',')}&format=json&hours=3`);
+  const m = await get(`https://aviationweather.gov/api/data/metar?ids=${[...IT, ...NA].map(s => s[0]).join(',')}&format=json&hours=3`);
   const best = new Map(); for(const x of m || []) if(x.temp != null && x.obsTime && (!best.has(x.icaoId) || x.obsTime > best.get(x.icaoId).obsTime)) best.set(x.icaoId, x);
-  for(const [id, name] of IT){ const x = best.get(id); if(x) out.push({id, name, lat: x.lat, lon: x.lon, h: x.elev, t: x.temp, p: null, time: new Date(x.obsTime*1000).toISOString()}); }
+  for(const [id, name] of [...IT, ...NA]){ const x = best.get(id); if(x) out.push({id, name, lat: x.lat, lon: x.lon, h: x.elev, t: x.temp, p: null, time: new Date(x.obsTime*1000).toISOString()}); }
   if(out.length) write('now.json', {updated: new Date().toISOString(), stations: out});
-  console.log('Momentanwerte Österreich', nAT, 'Italien', out.length - nAT, out[0] && JSON.stringify(out[0]));
+  console.log('Momentanwerte Österreich', nAT, 'Flughäfen (Italien, Nordamerika, Lissabon)', out.length - nAT, out[0] && JSON.stringify(out[0]));
 }
 (async () => {
   fs.mkdirSync(DIR, {recursive: true});

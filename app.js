@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.3';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.4';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -166,7 +166,7 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-20.3';
+const STATS_VER = '2026-12-28.4';   // 28.12.: Station nach Entfernung und Höhe
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 const PAST_DAYS = 50;           // so weit zurück werden alte Vorhersagen geholt (20 Tage Vorlauf + 30 Tage Bilanz)
 const WINDOW_DAYS = 30;         // Lernfenster für Korrektur und Gewichte
@@ -248,11 +248,15 @@ async function loadWarnAT(lat, lon){
     description_de: [w.text, w.meteotext, w.auswirkungen].filter(Boolean).join('\n\n'), instruction_de: w.empfehlungen || ''}));
   return {alerts};
 }
-// Neueste Temperaturen der zwei nächsten Stationen in Österreich (10-Minuten-Werte) bzw. Flughäfen in Italien (halbstündlich, ganze Grad)
+// Neueste Temperaturen der nächsten Stationen in Österreich (10-Minuten-Werte) bzw. Flughäfen in Italien (halbstündlich, ganze Grad),
+// Nordamerika und Lissabon (seit 28.12.2026; stündliche Meldung, deshalb bis 90 Min. alt). Gesammelt alle 10 Min. von tools/update-at.js
 async function loadAtNow(lat, lon){
   const j = await getJSON(AT_DATA + 'now.json?t=' + Math.floor(Date.now()/3e5), 6000);
-  return (j.stations || []).map(s => ({...s, d: km(lat, lon, s.lat, s.lon), maxAge: /^LI/.test(s.id) ? 75 : 50})).filter(s => s.d <= 20).sort((a,b) => a.d - b.d).slice(0, 4);
+  const maxAge = id => /^LI/.test(id) ? 75 : /^[A-Z]{4}$/.test(id) ? 90 : 50;
+  return (j.stations || []).map(s => ({...s, d: km(lat, lon, s.lat, s.lon), maxAge: maxAge(s.id)})).filter(s => s.d <= 20).sort((a,b) => a.d - b.d).slice(0, 4);
 }
+const inNA = (lat, lon) => lon < -50 && lat > 15;
+const inPT = (lat, lon) => lat > 36.8 && lat < 42.2 && lon > -9.6 && lon < -6.1;
 function loadRadar(lat, lon){
   if(!inDwdRadar(lat, lon)) return Promise.resolve(null);
   const from = new Date(Date.now() - 42*60e3).toISOString().slice(0,16), to = new Date(Date.now() + 125*60e3).toISOString().slice(0,16);
@@ -264,19 +268,33 @@ function loadRadar(lat, lon){
 // Woher ein Wert wirklich stammt, steht dann in fallback_source_ids; source_id nennt nur die Hauptstation.
 const bsSource = (w, field) => (w.fallback_source_ids && w.fallback_source_ids[field]) || w.source_id;
 
+async function stCur(lat, lon){
+  const S = store.get(`wxs:${lat.toFixed(2)},${lon.toFixed(2)}`), id = S && S.v >= STATS_VER && S.station && S.station.dwd;
+  const near = getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null);
+  if(!id) return near;
+  const own = await getJSON(`https://api.brightsky.dev/current_weather?dwd_station_id=${id}`, 6000).catch(() => null);
+  const ok = own && own.weather && own.weather.temperature != null && Date.now() - Date.parse(own.weather.timestamp) <= 90*60e3
+    && (own.sources || []).some(x => x.id === bsSource(own.weather, 'temperature') && x.dwd_station_id === id);   // nur eigene Temperatur, nicht aufgefüllt
+  if(!ok) return near;
+  // Entfernung zum Ort selbst rechnen (bei Abfrage nach Stationsnummer fehlt sie); weiter als 20 km: wie bisher die nächste Station
+  own.sources = own.sources.map(x => ({...x, distance: x.lat != null ? km(lat, lon, x.lat, x.lon)*1000 : x.distance}));
+  const src = own.sources.find(x => x.id === bsSource(own.weather, 'temperature'));
+  return src && src.distance <= 20000 ? own : near;
+}
 async function loadAll(lat, lon, force){
   const nearLMU = km(lat, lon, LMU.lat, LMU.lon) <= LMU.radiusKm;
   const lmuNow = (DEMO || !nearLMU) ? Promise.resolve(null)
     : getJSON('https://raw.githubusercontent.com/Mucmeister/wetter/live/now.json?t=' + Math.floor(Date.now()/6e4), 6000).catch(() => null);
   const none = Promise.resolve(null), at = !DEMO && inAT(lat, lon);
-  const chNow = DEMO ? none : Promise.all([inCH(lat, lon) ? loadChNow(lat, lon).catch(() => null) : null, at || inIT(lat, lon) ? loadAtNow(lat, lon).catch(() => null) : null])
+  const chNow = DEMO ? none : Promise.all([inCH(lat, lon) ? loadChNow(lat, lon).catch(() => null) : null, at || inIT(lat, lon) || inNA(lat, lon) || inPT(lat, lon) ? loadAtNow(lat, lon).catch(() => null) : null])
     .then(a => { const z = a.filter(Boolean).flat(); return z.length ? z.sort((x,y) => (x.d ?? km(lat, lon, x.lat, x.lon)) - (y.d ?? km(lat, lon, y.lat, y.lon))) : null; });
   // DWD-Warnungen gibt es nur für Orte in Deutschland (sonst 404). Im Rechteck um Österreich gelten dann Warnungen und Kurzfristvorhersage der GeoSphere
   const dwdWarn = DEMO ? none : getJSON(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, 6000).catch(() => null);
   const live = DEMO ? [null,null,null,null] : [
     at ? dwdWarn.then(w => w ? null : loadRadarAT(lat, lon).catch(() => null)).then(x => x || loadRadar(lat, lon)) : loadRadar(lat, lon),
     at ? dwdWarn.then(w => w || loadWarnAT(lat, lon).catch(() => null)) : dwdWarn,
-    getJSON(`https://api.brightsky.dev/current_weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=20000`, 6000).catch(() => null),
+    // aktueller Messwert: von der Station der Prüfung (nach Entfernung und Höhe gewählt, z. B. Düsseldorf für Hilden), sonst von der nächsten
+    stCur(lat, lon),
     loadSunObs(lat, lon)];
   const d0 = await loadAll2(lat, lon, force);
   // Live-Daten (Radar, Warnungen, Messwert): höchstens 2,5 s warten, sonst später nachreichen
@@ -405,6 +423,8 @@ async function loadObs(lat, lon, elev){
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
   const bsUrl = `https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`;
+  // Stationen der Umgebung (für Ersatz- und Höhenwahl weiter unten) gleich mit anfragen, damit es nicht länger dauert
+  const nearP = getJSON(`https://api.brightsky.dev/sources?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=30000`, 8000).catch(() => null);
   const j = await getJSON(bsUrl, 30000).catch(() => getJSON(bsUrl, 45000));   // einmal neu versuchen (Mobilfunk, Bright Sky kurz überlastet)
   const src = (j.sources||[]).filter(s => s.observation_type !== 'forecast');
   // Station: höchstens 25 km entfernt und höchstens 150 m Höhenunterschied
@@ -430,30 +450,53 @@ async function loadObs(lat, lon, elev){
     if(o.size >= 24*10){ pick = byId.get([...cnt].sort((a,b) => b[1] - a[1])[0][0]); obs = o; break; }
   }
   if(atObs && (!pick || atObs.dist < pick.distance/1000)) return atObs;
+  // eine Station direkt abfragen: nur ihre eigenen Messwerte (ohne von Bright Sky aufgefüllte), mindestens 10 Tage Temperatur
+  // Stationen ohne eigenes Thermometer (nur Niederschlag) merkt sich das Gerät 14 Tage, damit sie nicht bei jeder Prüfung neu geladen werden
+  const noT = (() => { try{ const m = store.get('wx:notemp') || {}; for(const k in m) if(Date.now() - m[k] > 14*864e5) delete m[k]; return m; }catch(e){ return {}; } })();
+  const loadSt = async s0 => {
+    if(noT[s0.dwd_station_id]) return null;
+    const w = await getJSON(`https://api.brightsky.dev/weather?dwd_station_id=${s0.dwd_station_id}&date=${from}&last_date=${to}&tz=Etc/UTC`, 15000).catch(() => null);
+    if(!w) return null;   // Netzfehler: nicht merken
+    const own = new Set((w.sources || []).filter(s => s.observation_type !== 'forecast' && sameSt(s0, s)).map(s => s.id)), o = new Map();
+    const own1 = (x, f) => x[f] != null && own.has(bsSource(x, f)) ? x[f] : null;
+    for(const x of w.weather || []) if(own1(x, 'temperature') != null) o.set(x.timestamp.slice(0,13), {t:x.temperature, p:own1(x, 'precipitation'), w:own1(x, 'wind_speed'), g:own1(x, 'wind_gust_speed')});
+    if(o.size >= 24*10) return o;
+    if(o.size < 24){ noT[s0.dwd_station_id] = Date.now(); try{ store.set('wx:notemp', noT); }catch(e){} }   // misst gar keine Temperatur
+    return null;
+  };
+  const near = await nearP, nearSrc = (near && near.sources) || [];
+  const hist = f => { const seen = new Set(); return nearSrc.filter(s => s.observation_type === 'historical' && s.dwd_station_id && okH(s) && String(s.last_record) >= from && f(s))
+    .filter(s => !seen.has(s.dwd_station_id) && seen.add(s.dwd_station_id)); };
   if(!pick){
     // Die Stationen der Umgebung messen selbst keine Temperatur: nächste passende Station mit eigenem Thermometer (max. 30 km) direkt abfragen.
     // Der Niederschlag kommt weiter von der näheren Station, falls sie ihn misst.
-    const near = await getJSON(`https://api.brightsky.dev/sources?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=30000`, 8000).catch(() => null);
-    const seen = new Set(), alt = ((near && near.sources) || []).filter(s => s.observation_type === 'historical' && s.dwd_station_id && okH(s) && String(s.last_record) >= from)
-      .sort((a,b) => a.distance - b.distance).filter(s => !seen.has(s.dwd_station_id) && seen.add(s.dwd_station_id)).slice(0, 8);
-    const load = s => getJSON(`https://api.brightsky.dev/weather?dwd_station_id=${s.dwd_station_id}&date=${from}&last_date=${to}&tz=Etc/UTC`, 15000).catch(() => null);
+    const alt = hist(() => true).sort((a,b) => a.distance - b.distance).slice(0, 8);
     for(let i=0; i<alt.length && !pick; i+=4){   // je 4 gleichzeitig, die nächste brauchbare gewinnt
-      const res = await Promise.all(alt.slice(i, i+4).map(load));
-      for(let k=0; k<res.length && !pick; k++){ const w = res[k], s0 = alt[i+k]; if(!w) continue;
-        const own = new Set((w.sources || []).filter(s => s.observation_type !== 'forecast' && sameSt(s0, s)).map(s => s.id)), o = new Map();
-        const own1 = (x, f) => x[f] != null && own.has(bsSource(x, f)) ? x[f] : null;
-        for(const x of w.weather || []) if(own1(x, 'temperature') != null) o.set(x.timestamp.slice(0,13), {t:x.temperature, p:own1(x, 'precipitation'), w:own1(x, 'wind_speed'), g:own1(x, 'wind_gust_speed')});
-        if(o.size >= 24*10){ pick = s0; obs = o; all = [...src, ...near.sources]; }
-      }
+      const res = await Promise.all(alt.slice(i, i+4).map(loadSt));
+      for(let k=0; k<res.length && !pick; k++) if(res[k]){ pick = alt[i+k]; obs = res[k]; all = [...src, ...nearSrc]; }
     }
     if(pick && rain) for(const [k, o] of obs) if(rain.has(k)) o.p = rain.get(k);
+  }
+  // Station nach Entfernung UND Höhe (28.12.2026, von Christian freigegeben): 100 m Höhenunterschied zählen wie 20 km Entfernung.
+  // Anlass Hilden: Die nächste Station (Dormagen-Zons) misst nur Niederschlag, Bright Sky füllte die Temperatur mit Wuppertal-Buchenhofen auf
+  // (13 km, 88 m höher, im Tal; 13.–27.12. im Mittel 0,6 ° kälter als Düsseldorf). Düsseldorf liegt 19 km entfernt, aber nur 9 m höher.
+  // Eine andere Station ersetzt die gefundene nur, wenn sie um mehr als 2 Punkte besser ist (kein Hin und Her bei fast gleichen Stationen).
+  // Höchstens 25 km wie sonst; der Niederschlag kommt weiter von der nächsten Station, die ihn misst.
+  if(pick && elev != null && pick.height != null){
+    const score = s => s.distance/1000 + Math.abs(s.height - elev)/5, sP = score(pick);
+    // viele nahe Stationen messen nur Niederschlag (Dormagen-Zons, Neuss): bis zu 8 Kandidaten, je 4 gleichzeitig
+    const alt = hist(s => s.height != null && s.distance <= 25000 && !sameSt(pick, s) && score(s) < sP - 2).sort((a,b) => score(a) - score(b)).slice(0, 8);
+    for(let i = 0; i < alt.length; i += 4){
+      const res = await Promise.all(alt.slice(i, i+4).map(loadSt)), k = res.findIndex(Boolean);
+      if(k >= 0){ pick = alt[i+k]; obs = res[k]; all = [...src, ...nearSrc]; if(rain) for(const [h, o] of obs) if(rain.has(h)) o.p = rain.get(h); break; }
+    }
   }
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
   if(!pick) return loadOwnObs(lat, lon, elev);
   const named = all.find(s => sameSt(pick, s) && s.observation_type === 'historical') || pick;   // ausgeschriebener Name statt Kürzel
   const dwdId = (all.find(s => sameSt(pick, s) && s.dwd_station_id) || {}).dwd_station_id;
   const uhi = await uhiCorrect(lat, lon, dwdId, obs);
-  return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs, uhi};
+  return {name: named.station_name, by:'Deutscher Wetterdienst', dist: pick.distance/1000, elev: pick.height, obs, uhi, dwd: dwdId || null};
 }
 // Stadtwärme: Liegt der Ort außerhalb der Stadt, die Station aber im Stadtgebiet, ist die Station vor allem nachts wärmer
 // als der Ort. Die Messwerte werden dann um die Stadtwärme dieser Station verringert (je Monat und Uhrzeit, ermittelt mit
@@ -896,7 +939,7 @@ async function computeAllStats(lat, lon, offSec, tz){
   const XT = {};
   if(station) for(const b of BUCKETS.filter(b => b.k !== 'd6')) XT[b.k] = extStats(D, `temperature_2m_previous_day${b.off}`, D.n);
   return {obsErr, W, track, cityBias, nightBias, elev, hilly, rainK: kNow, hist, useStack, alpha, XT, windK,
-          station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev, uhi:station.uhi || null} : null};
+          station: station ? {name:station.name, by:station.by, dist:station.dist, elev:station.elev, uhi:station.uhi || null, dwd:station.dwd || null} : null};
 }
 
 /* ================= Konsens bilden ================= */
@@ -1489,10 +1532,10 @@ function render(place, R){
     const u = d.range ? {a: clamp((Math.min(d.range.lo[0], d.tmin) - gMin)/span*100, 0, 100), b: clamp((Math.max(d.range.hi[1], d.tmax) - gMin)/span*100, 0, 100)} : null;
     // „unsicher“ nur in den ersten 6 Tagen: danach ist jede Vorhersage unsicher, der Hinweis wäre nur Rauschen
     const sl = sureOf(d), night = sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : '';
-    if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d, i)}</div>
+    if(dmode() === 'p') return `<div class="row pm" data-i="${i}"><div class="d">${dayName(d.d,i)}${sl && i > 0 && ['bad','vbad'].includes(sl[0]) ? `<div class="nightrain unsure">${sl[1]}</div>` : ''}</div>${icon(d.cond.k, d.cond.n)}${precipLine(d, i)}<i class="rch" aria-hidden="true">›</i></div>
       <div class="detail" id="det${i}"></div>`;
     return `<div class="row" data-i="${i}"><div class="d">${dayName(d.d,i)}${night}</div><div class="ic">${icon(d.cond.k, d.cond.n)}</div><div class="pc">${pct(d) >= 20 ? `${pct(d)} %` : d.nightP >= 1 ? `<span class="nt" role="img" aria-label="nachts Niederschlag">${MOONSYM}${DROPSYM}</span>` : ''}${d.gmax >= 50 ? `<small>Böen ${r0(d.gmax)}</small>` : ''}</div>
-      <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div></div>
+      <div class="mn">${r0(d.tmin)}°</div><div class="bar">${u && u.b - u.a > w + 2 ? `<i class="unc" style="left:${u.a}%;width:${u.b - u.a}%;background:${grad}"></i>` : ''}<i style="left:${l}%;width:${Math.max(w,3)}%;background:${grad}"></i>${dot}</div><div class="mx">${r0(d.tmax)}°</div><i class="rch" aria-hidden="true">›</i></div>
       <div class="detail" id="det${i}"></div>`;
   }).join('');
 
@@ -1732,6 +1775,8 @@ function toggleDetail(i, forceOpen){
   const fresh = !el.innerHTML;
   if(fresh) el.innerHTML = dayDetail(state.res.days[i], i);
   el.classList.toggle('open', forceOpen === true ? true : !el.classList.contains('open'));
+  // Pfeil an der Tageszeile dreht sich mit (zeigt, dass man Tage antippen kann; Wunsch Christian 28.12.2026)
+  const row = document.querySelector(`.days .row[data-i="${i}"]`); if(row) row.classList.toggle('open', el.classList.contains('open'));
   // Tagesverlauf beim ersten Öffnen auf 7 Uhr stellen (die Nacht liegt links)
   if(fresh){ const hc = el.querySelector('.hchart'); if(hc) hc.scrollLeft = 7*46; }
 }
@@ -2526,7 +2571,8 @@ const hhmm = t => new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:
 // Zeitpunkt eines Datenstands: heute nur Uhrzeit, sonst mit Tag („gestern 14:05“, „Dienstag 14:05“)
 const whenTxt = t => { const d = new Date(t), n = new Date(), y = new Date(n.getTime() - 864e5);
   const same = (a, b) => a.toDateString() === b.toDateString();
-  return same(d, n) ? hhmm(t) : same(d, y) ? 'gestern ' + hhmm(t) : d.toLocaleDateString('de-DE', {weekday:'long'}) + ' ' + hhmm(t); };
+  const hm = hhmm(t).replace(/^0(?=\d:)/, '');   // „5:07 Uhr“ ohne führende Null wie überall im Fließtext
+  return same(d, n) ? hm : same(d, y) ? 'gestern ' + hm : d.toLocaleDateString('de-DE', {weekday:'long'}) + ' ' + hm; };
 // alte Daten (offline oder über eine Stunde): Hinweis bleibt auch in der einfachen Ansicht sichtbar
 const updOld = () => !!state.dataTime && (state.stale || Date.now() - state.dataTime >= 60*60e3);
 function updEl(){ const u = document.querySelector('.updated'); if(u){ u.textContent = updatedTxt(); u.classList.toggle('old', updOld()); } }

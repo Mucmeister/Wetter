@@ -527,6 +527,11 @@ body.simple .rain2h .rlab{margin:0;display:flex;align-items:center;gap:8px}
 body.simple .rain2h .rd{display:inline-flex;color:#a9dcff}
 body.simple .rain2h .rd svg{display:block;width:11px;height:15px}
 body.simple .dsw,body.simple .days .row.past,body.simple .tsec,body.simple .grid,body.simple .mapcard{display:none}
+/* Pfeil rechts an den Tageszeilen (28.12.2026): Tage sind antippbar; außerhalb des Rasters, damit keine Spalte schmaler wird */
+.days .row{position:relative}
+.days .row:not(.past){padding-right:22px}   /* Platz für den Pfeil, der Balken wird dafür etwas kürzer */
+.days .row .rch{position:absolute;right:7px;top:50%;transform:translateY(-50%);font-style:normal;font-size:17px;font-weight:400;line-height:1;color:var(--fg3);opacity:.55;transition:transform .2s;pointer-events:none}
+.days .row.open .rch{transform:translateY(-50%) rotate(90deg)}
 /* Klammerzusatz in den Tageswerten nicht mitten im Wert umbrechen (sonst steht „8°)“ allein in der nächsten Zeile) */
 .kv .nw{white-space:nowrap}
 @media (max-width:345px){.kv .nw{white-space:normal}}
