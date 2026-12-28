@@ -2673,7 +2673,9 @@ $('#btnLoc').onclick = () => {
     const exact = {lat: pos.coords.latitude, lon: pos.coords.longitude};   // bleibt auf dem Gerät, nur für die Entfernungsanzeige
     const lat = Math.round(exact.lat*100)/100, lon = Math.round(exact.lon*100)/100;
     let name = 'Mein Standort';
-    try{ name = osmName(await getJSON(OSM_NAME(lat, lon), 8000)) || name;
+    const last = store.get('wx:place');   // gleicher Standort wie zuletzt: Namen behalten statt neu abfragen (Nutzungsregeln von Nominatim)
+    if(last && last.gps && last.lat === lat && last.lon === lon && last.name !== name) name = last.name;
+    else try{ name = osmName(await getJSON(OSM_NAME(lat, lon), 8000)) || name;
     }catch(e){}
     setPlace({name, lat, lon, gps:true, exact});
   }, () => { $('#btnLoc').style.opacity = 1; alertBox('Standort nicht verfügbar – bitte unter Einstellungen › Datenschutz › Ortungsdienste für Safari-Websites erlauben.'); }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
