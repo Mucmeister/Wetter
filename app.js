@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.7';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.8';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1633,7 +1633,7 @@ function render(place, R){
 
   <div class="foot">Daten: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · ECMWF · DWD · NOAA · Météo-France · UK Met Office · Google DeepMind<br>
   Messwerte: ${R.ST && R.ST.station && R.ST.station.by.includes('LMU') ? 'Meteorologisches Institut der LMU München (Stadtstation)' : R.ST && R.ST.station && R.ST.station.by.includes('METAR') ? '<a href="https://aviationweather.gov/">NOAA Aviation Weather Center</a> (Flughafen-Wetterstationen)' : R.ST && R.ST.station && R.ST.station.by.includes('Universität Hamburg') ? 'Meteorologisches Institut der Universität Hamburg (Stadtstation, aus Diagrammen abgelesen)' : R.ST && R.ST.station && R.ST.station.by === 'MeteoSchweiz' ? '<a href="https://www.meteoschweiz.admin.ch/">MeteoSchweiz</a> (Open Data)' : R.ST && R.ST.station && R.ST.station.by === 'GeoSphere Austria' ? '<a href="https://data.hub.geosphere.at/">GeoSphere Austria</a> (Data Hub, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>)' : R.ST && R.ST.station && R.ST.station.by.startsWith('IPMA') ? '<a href="https://www.ipma.pt/">IPMA</a> (portugiesischer Wetterdienst, Open Data)' : '<a href="https://brightsky.dev/">Bright Sky</a> / Deutscher Wetterdienst'}<br>
-  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky, Radar nur Deutschland) · Hochwasser: Hochwassernachrichtendienst Bayern (Datenquelle: Bayerisches Landesamt für Umwelt, <a href="https://www.lfu.bayern.de/">www.lfu.bayern.de</a>), Pegelonline (WSV) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellitenbild: © EUMETSAT · Karte © OpenStreetMap-Mitwirkende<br>
+  Radar, Kurzfristvorhersage &amp; Warnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> (über Bright Sky, Radar nur Deutschland) · Hochwasser: Hochwassernachrichtendienst Bayern (Datenquelle: Bayerisches Landesamt für Umwelt, <a href="https://www.lfu.bayern.de/">www.lfu.bayern.de</a>), Pegelonline (WSV) · Blitze: DWD (Satellit, letzte 15 Min.) · Satellitenbild: © EUMETSAT · Karte und Ortsname des Standorts © OpenStreetMap-Mitwirkende<br>
   Luftqualität, Pollen &amp; UV: Copernicus Atmosphere Monitoring Service (CAMS, Europäische Union) über Open-Meteo<br>
   Vorhersagen, Messwerte und Radardaten sind für diese Seite zusammengefasst und bearbeitet. Daten von DWD und MeteoSchweiz: <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a><br>
   ${standTxt(R)}</div>`;
@@ -2663,6 +2663,9 @@ $('#btnShare').onclick = async () => {
     await navigator.clipboard.writeText(text + '\n' + url); toast('Link kopiert');
   } catch(e){ if(e && e.name !== 'AbortError') toast('Teilen nicht möglich'); }
 };
+// Ortsname zum Standort über OpenStreetMap (Nominatim, nur beim Antippen, gerundete Koordinaten). Prüfen mit tools/osm-name.js
+const OSM_NAME = (lat, lon) => `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1&accept-language=de`;
+const osmName = r => { const a = (r && r.address) || {}; return a.city || a.town || a.village || a.municipality || a.hamlet || a.county || ''; };
 $('#btnLoc').onclick = () => {
   if(!navigator.geolocation){ return; }
   $('#btnLoc').style.opacity = .5;
@@ -2670,9 +2673,7 @@ $('#btnLoc').onclick = () => {
     const exact = {lat: pos.coords.latitude, lon: pos.coords.longitude};   // bleibt auf dem Gerät, nur für die Entfernungsanzeige
     const lat = Math.round(exact.lat*100)/100, lon = Math.round(exact.lon*100)/100;
     let name = 'Mein Standort';
-    try{ // Ortsname über BigDataCloud (kostenlos, ohne Schlüssel)
-      const r = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=de`);
-      name = r.city || r.locality || name;
+    try{ name = osmName(await getJSON(OSM_NAME(lat, lon), 8000)) || name;
     }catch(e){}
     setPlace({name, lat, lon, gps:true, exact});
   }, () => { $('#btnLoc').style.opacity = 1; alertBox('Standort nicht verfügbar – bitte unter Einstellungen › Datenschutz › Ortungsdienste für Safari-Websites erlauben.'); }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
