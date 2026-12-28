@@ -6,14 +6,13 @@ const APP = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
 const PLACES = [['Hilden',51.168,6.939],['München',48.150,11.570],['Hamburg',53.551,9.993],['Berlin',52.520,13.405],['Garmisch',47.492,11.096],['Freiburg',47.999,7.842],['Rostock',54.092,12.099],['Nürnberg',49.452,11.077],['Bremen',53.076,8.807],['Kreuth',47.641,11.745],['Lenggries',47.683,11.575],['Düsseldorf',51.223,6.779],['Frankfurt',50.116,8.684],['Greven',52.094,7.594],['Bodenheim',49.935,8.320],['Guntersblum',49.798,8.346],['Magdeburg',52.131,11.632],['Köln',50.933,6.950],['Braunschweig',52.266,10.527],['Starnberg',48.002,11.344],['Lichtenhaag',48.493,12.374],['Schöllnach',48.754,13.178],['Leipzig',51.340,12.371],['Zürich',47.377,8.540],['Lissabon',38.722,-9.140]];
 const FT = "const fT = clamp(Math.pow(mT/Math.max(s.maeT,0.15), 2), 0.35, 2.5);";
 const FP = "clamp(Math.pow(Math.max(mP,0.3)/Math.max(s.maeP,0.3), 2), 0.35, 2.5)";
-const FL = "Wl[m.id] = m.prior * clamp(Math.pow(md/Math.max(e,0.15), 2), 0.35, 2.5);";
 const SA = "const STACK_A = 0.75;";
 const TD = ["const TRACK_DAYS = 30;", "const TRACK_DAYS = 30;"];   // Bilanzlänge für Varianten (hier: wie in der App)
-const C3 = [[FT, "const fT = clamp(Math.pow(mT/Math.max(s.maeT,0.15), 3), 0.05, 20);"], [FL, "Wl[m.id] = m.prior * clamp(Math.pow(md/Math.max(e,0.15), 3), 0.05, 20);"]];
+const C3 = [[FT, "const fT = clamp(Math.pow(mT/Math.max(s.maeT,0.15), 3), 0.05, 20);"]];
 const S1 = [[SA, "const STACK_A = 1;"]];
-const A0 = [["const bestAlpha = (recs, key) => { if(recs.length < 7) return 1;", "const bestAlpha = (recs, key) => { return 0;"]];
+const A0 = [["const bestAlpha = recs => { if(recs.length < 7) return 1;", "const bestAlpha = recs => { return 0;"]];
 // Varianten: Name → Liste von Textersetzungen in app.js. Beispiele (Rückrechnung 20.12.2026): schärfere Gewichte
-// [[FT, …Math.pow(…, 3), 0.05, 20)], [FL, …]], reine optimale Mischung [[SA, 'const STACK_A = 1;']], ohne Ortskorrektur (bestAlpha → 0).
+// [[FT, …Math.pow(…, 3), 0.05, 20)]], reine optimale Mischung [[SA, 'const STACK_A = 1;']], ohne Ortskorrektur (bestAlpha → 0).
 // Ohne Ersetzung (base) prüft das Skript den aktuellen Stand mit echten Daten: JS-Fehler, Trefferbilanz und Anteile je Ort.
 const V = { base: [TD] };
 const only = (process.env.VARIANTS || '').split(',').filter(Boolean);
@@ -39,7 +38,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
       const r = ok ? await pg.evaluate(() => { const S = state.res.ST, t = S.track, W = state.res.W;
         const sh = k => { const w = W[k], ids = Object.keys(w), tt = ids.reduce((a, id) => a + (w[id].tw ? (w[id].tw[0]+w[id].tw[1])/2 : w[id].t), 0), pp = ids.reduce((a, id) => a + w[id].p, 0);
           return Object.fromEntries(ids.map(id => [id, [Math.round((w[id].tw ? (w[id].tw[0]+w[id].tw[1])/2 : w[id].t)/tt*100), Math.round(w[id].p/pp*100)]])); };
-        return {leads: t.leads, rain: t.rain, days: t.days, useStack: S.useStack, alpha: S.alpha, d1: sh('d1'), station: S.station && S.station.name}; }) : null;
+        return {leads: t.leads, rain: t.rain, days: t.days, alpha: S.alpha, d1: sh('d1'), station: S.station && S.station.name}; }) : null;
       console.log(JSON.stringify({name, v: vk, ok, errs: errs.slice(0, 2), ...r}));
       await ctx.close();
     }

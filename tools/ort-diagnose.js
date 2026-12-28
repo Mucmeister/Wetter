@@ -22,14 +22,14 @@ const URL0 = 'https://aussichten.app/';
     const r = await pg.evaluate(async ([a, o]) => { const S = state.res && state.res.ST;
       const q = await getJSON(`https://api.brightsky.dev/sources?lat=${a}&lon=${o}&max_dist=30000`, 15000).catch(e => ({err: String(e)}));
       const t = document.querySelector('#howToggle'); if(t) t.click();
-      return {build: BUILD, elev: S && S.elev, station: S && S.station, alpha: S && S.alpha, useStack: S && S.useStack, track: S && S.track, standing: S && S.hist && S.hist.standing, cityBias: S && S.cityBias,
+      return {build: BUILD, elev: S && S.elev, station: S && S.station, alpha: S && S.alpha, track: S && S.track, standing: S && S.hist && S.hist.standing, cityBias: S && S.cityBias,
         W: state.res.W, mos: state.res.mos && state.res.mos.src, text: (document.querySelector('.models')||{}).innerText,
         forecastSources: (q.sources || []).filter(s => s.observation_type === 'forecast').map(s => [s.station_name, s.distance, s.height, s.first_record, s.last_record]), qerr: q.err}; }, [lat, lon]);
     console.log(JSON.stringify({name, seen, net, ...r}));
     await ctx.close();
   }
   const ctx = await b.newContext({timezoneId:'Europe/Berlin', serviceWorkers:'block'});
-  await ctx.route('**/app.js*', async r => { const res = await r.fetch(); r.fulfill({response: res, body: (await res.text()).replace('const PAST_DAYS = 50;', 'const PAST_DAYS = 92;')}); });
+  await ctx.route('**/app.js*', async r => { const res = await r.fetch(); r.fulfill({response: res, body: (await res.text()).replace(/const PAST_DAYS = \d+;/, 'const PAST_DAYS = 92;')}); });
   const pg = await ctx.newPage(); await pg.goto(URL0 + '?' + Date.now() + '#demo'); await pg.waitForTimeout(3000);
   for(const [name, [lat, lon]] of PLACES){
     const d = await pg.evaluate(async ([lat, lon]) => { try{

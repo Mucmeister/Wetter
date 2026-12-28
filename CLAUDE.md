@@ -37,6 +37,8 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - Hochwasserwarnungen (HND Bayern): Die Warntexte sind urheberrechtlich geschützt, deshalb nur Stufe, Gebiet und Gültigkeit übernehmen und verlinken.
 
 ## Prüfen
+- Zweig mit echten Daten ansehen: `script=review-shots.js`, `only=lokal,Düsseldorf`
+- Trefferbilanz und Vorhersage benutzen dieselbe Rechnung (`weightsAt`, `past1`); Änderungen an der Gewichtung nur dort. Prüfdaten zum Nachrechnen: `ort-diagnose.js`
 - Live-Seite: `node tools/live-audit.js` (`ONLY=München,Wien` für einzelne Orte), Radarseite: `node tools/radar-check.js`
 - In GitHub Actions: Workflow „Rückblick analysieren“ (`hist-check.yml`) mit `script` und `only`; Ergebnis im Zweig `probe` (`hist.jsonl`, `err.txt`)
 - `eu-check.js` (Österreich/Italien, mit Varianten), `weight-test.js` (Gewichtungsvarianten)
