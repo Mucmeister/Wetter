@@ -405,6 +405,8 @@ async function loadObs(lat, lon, elev){
   const from = new Date(Date.now() - PAST_DAYS*864e5).toISOString().slice(0,10);
   const to = new Date().toISOString().slice(0,13) + ':00';
   const bsUrl = `https://api.brightsky.dev/weather?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${from}&last_date=${to}&tz=Etc/UTC`;
+  // Stationen der Umgebung (für Ersatz- und Höhenwahl weiter unten) gleich mit anfragen, damit es nicht länger dauert
+  const nearP = getJSON(`https://api.brightsky.dev/sources?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=30000`, 8000).catch(() => null);
   const j = await getJSON(bsUrl, 30000).catch(() => getJSON(bsUrl, 45000));   // einmal neu versuchen (Mobilfunk, Bright Sky kurz überlastet)
   const src = (j.sources||[]).filter(s => s.observation_type !== 'forecast');
   // Station: höchstens 25 km entfernt und höchstens 150 m Höhenunterschied
@@ -430,23 +432,41 @@ async function loadObs(lat, lon, elev){
     if(o.size >= 24*10){ pick = byId.get([...cnt].sort((a,b) => b[1] - a[1])[0][0]); obs = o; break; }
   }
   if(atObs && (!pick || atObs.dist < pick.distance/1000)) return atObs;
+  // eine Station direkt abfragen: nur ihre eigenen Messwerte (ohne von Bright Sky aufgefüllte), mindestens 10 Tage Temperatur
+  const loadSt = async s0 => {
+    const w = await getJSON(`https://api.brightsky.dev/weather?dwd_station_id=${s0.dwd_station_id}&date=${from}&last_date=${to}&tz=Etc/UTC`, 15000).catch(() => null);
+    if(!w) return null;
+    const own = new Set((w.sources || []).filter(s => s.observation_type !== 'forecast' && sameSt(s0, s)).map(s => s.id)), o = new Map();
+    const own1 = (x, f) => x[f] != null && own.has(bsSource(x, f)) ? x[f] : null;
+    for(const x of w.weather || []) if(own1(x, 'temperature') != null) o.set(x.timestamp.slice(0,13), {t:x.temperature, p:own1(x, 'precipitation'), w:own1(x, 'wind_speed'), g:own1(x, 'wind_gust_speed')});
+    return o.size >= 24*10 ? o : null;
+  };
+  const near = await nearP, nearSrc = (near && near.sources) || [];
+  const hist = f => { const seen = new Set(); return nearSrc.filter(s => s.observation_type === 'historical' && s.dwd_station_id && okH(s) && String(s.last_record) >= from && f(s))
+    .filter(s => !seen.has(s.dwd_station_id) && seen.add(s.dwd_station_id)); };
   if(!pick){
     // Die Stationen der Umgebung messen selbst keine Temperatur: nächste passende Station mit eigenem Thermometer (max. 30 km) direkt abfragen.
     // Der Niederschlag kommt weiter von der näheren Station, falls sie ihn misst.
-    const near = await getJSON(`https://api.brightsky.dev/sources?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&max_dist=30000`, 8000).catch(() => null);
-    const seen = new Set(), alt = ((near && near.sources) || []).filter(s => s.observation_type === 'historical' && s.dwd_station_id && okH(s) && String(s.last_record) >= from)
-      .sort((a,b) => a.distance - b.distance).filter(s => !seen.has(s.dwd_station_id) && seen.add(s.dwd_station_id)).slice(0, 8);
-    const load = s => getJSON(`https://api.brightsky.dev/weather?dwd_station_id=${s.dwd_station_id}&date=${from}&last_date=${to}&tz=Etc/UTC`, 15000).catch(() => null);
+    const alt = hist(() => true).sort((a,b) => a.distance - b.distance).slice(0, 8);
     for(let i=0; i<alt.length && !pick; i+=4){   // je 4 gleichzeitig, die nächste brauchbare gewinnt
-      const res = await Promise.all(alt.slice(i, i+4).map(load));
-      for(let k=0; k<res.length && !pick; k++){ const w = res[k], s0 = alt[i+k]; if(!w) continue;
-        const own = new Set((w.sources || []).filter(s => s.observation_type !== 'forecast' && sameSt(s0, s)).map(s => s.id)), o = new Map();
-        const own1 = (x, f) => x[f] != null && own.has(bsSource(x, f)) ? x[f] : null;
-        for(const x of w.weather || []) if(own1(x, 'temperature') != null) o.set(x.timestamp.slice(0,13), {t:x.temperature, p:own1(x, 'precipitation'), w:own1(x, 'wind_speed'), g:own1(x, 'wind_gust_speed')});
-        if(o.size >= 24*10){ pick = s0; obs = o; all = [...src, ...near.sources]; }
-      }
+      const res = await Promise.all(alt.slice(i, i+4).map(loadSt));
+      for(let k=0; k<res.length && !pick; k++) if(res[k]){ pick = alt[i+k]; obs = res[k]; all = [...src, ...nearSrc]; }
     }
     if(pick && rain) for(const [k, o] of obs) if(rain.has(k)) o.p = rain.get(k);
+  }
+  // Station nach Entfernung UND Höhe (28.12.2026, von Christian freigegeben): 100 m Höhenunterschied zählen wie 20 km Entfernung.
+  // Anlass Hilden: Die nächste Station (Dormagen-Zons) misst nur Niederschlag, Bright Sky füllte die Temperatur mit Wuppertal-Buchenhofen auf
+  // (13 km, 88 m höher, im Tal; 13.–27.12. im Mittel 0,6 ° kälter als Düsseldorf). Düsseldorf liegt 19 km entfernt, aber nur 9 m höher.
+  // Eine andere Station ersetzt die gefundene nur, wenn sie um mehr als 2 Punkte besser ist (kein Hin und Her bei fast gleichen Stationen).
+  // Höchstens 25 km wie sonst; der Niederschlag kommt weiter von der nächsten Station, die ihn misst.
+  if(pick && elev != null && pick.height != null){
+    const score = s => s.distance/1000 + Math.abs(s.height - elev)/5, sP = score(pick);
+    // viele nahe Stationen messen nur Niederschlag (Dormagen-Zons, Neuss): bis zu 8 Kandidaten, je 4 gleichzeitig
+    const alt = hist(s => s.height != null && s.distance <= 25000 && !sameSt(pick, s) && score(s) < sP - 2).sort((a,b) => score(a) - score(b)).slice(0, 8);
+    for(let i = 0; i < alt.length; i += 4){
+      const res = await Promise.all(alt.slice(i, i+4).map(loadSt)), k = res.findIndex(Boolean);
+      if(k >= 0){ pick = alt[i+k]; obs = res[k]; all = [...src, ...nearSrc]; if(rain) for(const [h, o] of obs) if(rain.has(h)) o.p = rain.get(h); break; }
+    }
   }
   // keine passende DWD-/SYNOP-Station (z. B. Zürich): selbst gesammelte Flughafen-Messwerte, falls es dort welche gibt
   if(!pick) return loadOwnObs(lat, lon, elev);
