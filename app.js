@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.12';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-28.13';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -124,13 +124,15 @@ document.body.classList.toggle('simple', store.get('wx:view') !== 'd');
 
 // Jede Abfrage bricht nach spätestens ms ab, damit eine hängende Verbindung nie die App blockiert
 async function getJSON(url, ms = 15000){
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
-  let r;
+  const ctl = new AbortController(), fail = e => new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : (e.message || 'Netzwerkfehler'));
+  let r, tm = setTimeout(() => ctl.abort(), ms);
   try{ r = await fetch(url, {signal: ctl.signal}); }
-  catch(e){ clearTimeout(tm); throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : (e.message || 'Netzwerkfehler')); }
+  catch(e){ clearTimeout(tm); throw fail(e); }
   clearTimeout(tm);
   if(!r.ok){ let m=''; try{ m=(await r.json()).reason; }catch(e){} const err = new Error(m || ('HTTP '+r.status)); err.status = r.status; throw err; }
-  return r.json();
+  // Auch das Übertragen des Inhalts darf nicht ewig hängen (schwaches Mobilnetz): dafür noch einmal ms
+  tm = setTimeout(() => ctl.abort(), ms);
+  try{ return await r.json(); }catch(e){ throw fail(e); }finally{ clearTimeout(tm); }
 }
 // Wie getJSON, aber ein zweiter Versuch nach kurzer Pause, wenn die Verbindung hing, abbrach oder der Server einen Fehler (5xx) meldete.
 // Kein zweiter Versuch bei 4xx (z. B. 429 „zu viele Abfragen“): das würde nur weitere Abfragen verbrauchen.
@@ -353,26 +355,37 @@ async function loadMOS(lat, lon, elev){
     d = {src: {name: pick.station_name, dist: pick.distance/1000, h: pick.height}, w: rows.map(x => [x.timestamp, x.temperature, x.precipitation, x.cloud_cover, x.wind_speed, x.wind_gust_speed, x.wind_direction, x.pressure_msl, x.sunshine, x.dew_point])};
     break;
   }
-  // Ein Ausfall wird nicht gemerkt, sonst fehlte MOSMIX (und die 9. Vorhersage) 30 Minuten lang
-  if(!d && failed) throw new Error('MOSMIX nicht erreichbar');
+  // Gemerkt wird „nichts gefunden“ nur, wenn es hier wirklich keine Station gibt – sonst fehlte MOSMIX (und die 9. Vorhersage) 30 Minuten lang
+  if(!d && (failed || cand.length)) throw new Error('MOSMIX nicht erreichbar');
   try{ store.set(mk, {t: Date.now(), d}); }catch(e){}
   return d;
 }
-// Bei einem Ausfall nach 10 und 40 Sekunden erneut versuchen, solange der Ort noch angezeigt wird
-async function loadMOSRetry(lat, lon, elev, still){
-  for(const wait of [10e3, 40e3, 0]){
-    try{ return await loadMOS(lat, lon, elev); }catch(e){ if(!wait) return null; }
+// Abfrage bei einem Ausfall mehrmals wiederholen (nach 10 s, 40 s, 2 und 5 Min.), solange still() gilt; null, wenn alle scheitern
+async function keepTrying(get, still){
+  for(const wait of [10e3, 40e3, 120e3, 300e3, 0]){
+    try{ return await get(); }catch(e){ if(!wait) return null; }
     await new Promise(r => setTimeout(r, wait));
     if(!still()) return null;
   }
 }
+// Gespeicherte MOSMIX- und Ensemble-Werte bis zu diesem Alter gleich zeigen, während die neuen laden
+// (beide reichen 10 Tage voraus) – sonst fehlte solange eine Vorhersage („Aus 8 …“)
+const KEEP_OLD = 12*3600e3;
 async function loadAll2(lat, lon, force){
   const key = `wx:${lat.toFixed(2)},${lon.toFixed(2)}`, skey = `wxs:${lat.toFixed(2)},${lon.toFixed(2)}`;
   const c = store.get(key);
   let S = store.get(skey);
+  // Ensemble im Hintergrund holen (first: schon laufende Abfrage) und im Zwischenspeicher ergänzen
+  const here = () => !!state.place && state.place.lat === lat && state.place.lon === lon;
+  const ensNew = first => keepTrying(() => { const p = first || getJSON(urls(lat, lon).ens, 30000); first = null; return p; }, here).then(v => {
+    if(!v) return null;
+    const c2 = store.get(key); if(c2 && c2.d && (!c2.d.ens || c2.d.ensOld)){ c2.d.ens = v; c2.d.ensOld = 0; c2.d.errs = []; store.set(key, c2); }
+    return v; });
   const statsOld = S => !S || !S.v || S.v < STATS_VER;   // gespeicherte Prüfung aus älterer Rechnung (Stände ab STATS_VER sind gleichwertig)
   const statsDue = statsOld(S) || Date.now()-S.t > STATS_MIN*60e3;
-  if(!force && !statsDue && c && Date.now()-c.t < CACHE_MIN*60e3){ state.dataTime = c.t; return {...c.d, stats:S}; }
+  if(!force && !statsDue && c && Date.now()-c.t < CACHE_MIN*60e3){
+    state.dataTime = c.t;
+    return {...c.d, stats:S, ensLate: c.d.ens && !c.d.ensOld ? null : ensNew(null)}; }
   if(DEMO){ state.dataTime = Date.now(); return makeDemo(); }
   const u = urls(lat, lon);
   // Die Ensemble-Abfrage (Spannen, Regenwahrscheinlichkeit) ist manchmal sehr langsam (gemessen bis 15 s).
@@ -388,12 +401,10 @@ async function loadAll2(lat, lon, force){
     throw fc.reason;
   }
   state.dataTime = Date.now(); state.stale = false;
-  const d = {fc: fc.value, ens: ens.status==='fulfilled'? ens.value : null,
-             errs: [ens].filter(x=>x.status==='rejected').map(x=>String(x.reason&&x.reason.message||x.reason))};
-  // verspätetes Ensemble: nachreichen und im Zwischenspeicher ergänzen
-  const ensLate = ens.status === 'late' ? ensQ.then(x => { if(x.status !== 'fulfilled') return null;
-    try{ const c2 = store.get(key); if(c2 && c2.d && !c2.d.ens){ c2.d.ens = x.value; store.set(key, c2); } }catch(e){}
-    return x.value; }) : null;
+  // Ensemble verspätet oder gescheitert: solange die letzten gespeicherten Läufe zeigen (ensOld = deren Zeitpunkt), die neuen nachreichen
+  const ok = ens.status === 'fulfilled', oldT = c && c.d.ens ? c.d.ensOld || c.t : 0, old = !ok && Date.now() - oldT < KEEP_OLD ? c.d.ens : null;
+  const d = {fc: fc.value, ens: ok ? ens.value : old, ensOld: old ? oldT : 0,
+             errs: old ? [] : [ens].filter(x=>x.status==='rejected').map(x=>String(x.reason&&x.reason.message||x.reason))};
   let statsP = null;
   if(statsDue){
     // läuft im Hintergrund; die Seite erscheint sofort und wird danach mit den Prüfdaten neu gezeichnet
@@ -405,11 +416,11 @@ async function loadAll2(lat, lon, force){
     if(S && statsOld(S)) S = null;
   }
   try{
-    Object.keys(localStorage).filter(k => /^wxs?:\d/.test(k) && k!==key && k!==skey)
-      .map(k => ({k, t:(store.get(k)||{}).t||0})).sort((a,b)=>b.t-a.t).slice(2).forEach(x => localStorage.removeItem(x.k));   // Speicher schonen (iPhone: ca. 5 MB)
+    Object.keys(localStorage).filter(k => /^wx[sm]?:\d/.test(k) && k.split(':')[1] !== key.split(':')[1])
+      .map(k => ({k, t:(store.get(k)||{}).t||0})).sort((a,b)=>b.t-a.t).slice(3).forEach(x => localStorage.removeItem(x.k));   // Speicher schonen (iPhone: ca. 5 MB)
   }catch(e){}
   store.set(key, {t:Date.now(), d});
-  return {...d, stats:S, statsP, ensLate};
+  return {...d, stats:S, statsP, ensLate: ok ? null : ensNew(ensP)};
 }
 
 /* ============ Messwerte: Innenstadt (LMU) oder nächste DWD-Station ============ */
@@ -2540,7 +2551,8 @@ async function load(force){
   try{
     const data = await loadAll(p.lat, p.lon, force);
     if(my !== loadSeq) return;                      // inzwischen wurde ein anderer Ort gewählt
-    { const mc = store.get(`wxm:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`); if(mc && mc.d && Date.now() - mc.t < 30*60e3) data.mos = mc.d; }
+    let mosFresh = false;
+    { const mc = store.get(`wxm:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`); if(mc && mc.d && Date.now() - mc.t < KEEP_OLD){ data.mos = mc.d; mosFresh = Date.now() - mc.t < 30*60e3; } }
     state.fetched = Date.now(); failN = 0; clearTimeout(slow);
     const show = d => {
       state.warn = '';
@@ -2569,9 +2581,9 @@ async function load(force){
         if(N.station && N.station.dwd && s0 && s0.dwd_station_id !== N.station.dwd)
           return stCur(p.lat, p.lon).then(c => { const s1 = c && (c.sources || []).find(x => x.id === bsSource(c.weather, 'temperature')); if(s1 && s1.dwd_station_id === N.station.dwd && my === loadSeq) patch({current: c}); });
       }).catch(() => {}) : null,
-      data.ensLate ? data.ensLate.then(E => { if(E) patch({ens: E}); }).catch(() => {}) : null,
+      data.ensLate ? void data.ensLate.then(E => { if(E) patch({ens: E, errs: []}); }).catch(() => {}) : null,
       (radarEng && radarEng.place(), null),
-      data.mos ? null : void loadMOSRetry(p.lat, p.lon, data.fc && data.fc.elevation, () => my === loadSeq).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
+      DEMO || mosFresh ? null : void keepTrying(() => loadMOS(p.lat, p.lon, data.fc && data.fc.elevation), () => my === loadSeq).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
       loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadFlood().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
