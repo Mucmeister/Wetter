@@ -2583,7 +2583,7 @@ async function load(force){
       }).catch(() => {}) : null,
       data.ensLate ? void data.ensLate.then(E => { if(E) patch({ens: E, errs: []}); }).catch(() => {}) : null,
       (radarEng && radarEng.place(), null),
-      DEMO || mosFresh ? null : void keepTrying(() => loadMOS(p.lat, p.lon, data.fc && data.fc.elevation), () => my === loadSeq).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
+      mosFresh ? null : void keepTrying(() => loadMOS(p.lat, p.lon, data.fc && data.fc.elevation), () => my === loadSeq).then(M => { if(M && my === loadSeq) patch({mos: M}); }).catch(() => {}),
       loadAQ(p).then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadFlood().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
       loadPegel().then(ch => { if(ch && my === loadSeq && state.res) patch({}); }).catch(() => {}),
