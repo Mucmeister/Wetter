@@ -31,6 +31,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 ## Datenquellen und Eigenheiten
 - Bright Sky füllt Lücken mit Werten anderer Stationen; die echte Quelle steht in `fallback_source_ids` (→ `bsSource`).
 - Bright-Sky-Radar liefert außerhalb der Reichweite 0 statt „keine Daten“ (→ `inDwdRadar`).
+- Ortskorrektur-Stärke α (automatisch aus den Bilanztagen) gilt seit 29.12.2026 nur für heute und morgen (`damp(W.d1, …)`), ab übermorgen immer volle Korrektur; Begründung als Kommentar in `app.js`.
 - Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte. Seit 28.12.2026 Wahl nach Entfernung und Höhe (100 m zählen wie 20 km; Wechsel nur bei mehr als 2 Punkten Vorsprung), aktueller Messwert im Kopf von derselben Station (≤ 20 km). Prüfen mit `station-check.js` (alt gegen Zweig).
 - Open-Meteo hat Minuten-, Stunden- und Tageslimits je IP-Adresse: Tests über viele Orte in GitHub Actions laufen lassen.
 
@@ -49,6 +50,5 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - ICON-2I für Italien (`REGION_MODELS`, derzeit aus): 30.01.2027
 - ICON-CH2 für die Schweiz (seit 22.12.2026 an, Tag 0–1; Gewinn nur −0,8 %, schlechter in Schaffhausen, Chur, Sitten): mit `eu-check.js`, `only=CH` gegen Variante `ohne` nachprüfen am 22.01.2027
 - Italien genauer (wartet auf Christians Freigabe): Radar-DPC des Zivilschutzes (Doku dpc-radar.readthedocs.io, CC BY-SA, ohne Konto) liefert Radarregen `SRI` (5 Min.), Regen je Stunde `SRT1` und eine Temperaturkarte `TEMP` aus rund 2600 Stationen (stündlich). Erst gegen `data/metar/LI*.json` prüfen, dann einbauen.
-- Stärke der Ortskorrektur α (wartet auf Christians Entscheidung, Rückrechnung 29.12.2026 mit den Prüfdaten von `ort-diagnose.js`, 23 Orte, 60 Prüftage): feste volle Korrektur statt der automatischen Stärke wäre bei 1 Tag gleich (0,925° gegen 0,925°, besser an 15 Orten), bei 3 Tagen besser (1,135° gegen 1,151°, an 21 Orten), bei 5 Tagen besser (1,408° gegen 1,419°, an 14 Orten), in Hilden bei allen drei. Gewichte passend zu α lernen: schlechter (Hilden 0,83° gegen 0,82°). Vorschlag: α nur für Tag 0–1, ab Tag 2 volle Korrektur.
 - Bozen: Der Flughafen meldet von 23 bis 5 Uhr UTC nichts, deshalb fehlt dort die Trefferbilanz.
 - Lücken der Sammler `radar`, `live`, `at` zwischen zwei Läufen (wartet auf Freigabe): Folgelauf am Ende selbst starten, braucht `actions: write`.

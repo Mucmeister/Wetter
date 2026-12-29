@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-28.13';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-29.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -168,7 +168,7 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-28.5';   // 28.12.: Trefferbilanz rechnet wie die Vorhersage, 30 Tage Lernzeit
+const STATS_VER = '2026-12-29.1';   // 29.12.: Abschwächung der Ortskorrektur nur noch für heute und morgen
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 // So weit zurück werden alte Vorhersagen geholt: 30 Tage Lernzeit + 30 Tage Bilanz (+ 2 für angebrochene Tage).
 // Bis 28.12.2026 waren es 50, den ersten Bilanztagen fehlten dadurch 10 Tage Lernzeit. Rückrechnung: siehe Trefferbilanz in computeAllStats.
@@ -879,7 +879,11 @@ async function computeAllStats(lat, lon, offSec, tz){
     }
     // Stärke der Ortskorrektur für heute aus den letzten 30 Tagen
     alpha = bestAlpha(recs.slice(-TRACK_DAYS));
-    for(const k of ['d1','d2','d4','d6']) damp(W[k], alpha);
+    // Abschwächung nur für heute und morgen (Vorlaufklasse 0–1), ab übermorgen volle Ortskorrektur (29.12.2026, von Christian freigegeben).
+    // Rückrechnung 23 Orte, 60 Prüftage (Prüfdaten aus ort-diagnose.js): volle Korrektur statt der automatischen Stärke bei 3 Tagen
+    // 1,135° statt 1,151° (besser an 21 Orten), bei 5 Tagen 1,408° statt 1,419° (an 14 Orten), in Hilden bei beiden besser;
+    // bei 1 Tag gleich (0,925°), deshalb dort unverändert. Gewichte passend zur Stärke lernen war schlechter (Hilden 0,83° statt 0,82°).
+    damp(W.d1, alpha);
     // Mittel über Tage: [Fehlersumme, Stunden] → Fehler
     const maeOf = (rs, get) => { let e = 0, c = 0; for(const r of rs){ const v = get(r); if(v){ e += v[0]; c += v[1]; } } return c ? e/c : null; };
     const at = (r, a) => r.st[ALPHAS.indexOf(a)];
@@ -897,9 +901,9 @@ async function computeAllStats(lat, lon, offSec, tz){
         for(const [j, s0] of [...use].entries()){
           const E = s0 - L*24; if(E < minE) continue;
           if(j % 3 === 0) await yieldUI();
-          rs.push({...dayErr(s0, L, weightsAt(D, E, hilly, k)), a: alphaAt(E)});
+          rs.push(dayErr(s0, L, weightsAt(D, E, hilly, k)));
         }
-        if(rs.reduce((c, r) => c + r.avg[1], 0) >= 24*5) track.leads.push({lead: L, ours: maeOf(rs, r => at(r, r.a)), avg: maeOf(rs, r => r.avg)});
+        if(rs.reduce((c, r) => c + r.avg[1], 0) >= 24*5) track.leads.push({lead: L, ours: maeOf(rs, r => at(r, 1)), avg: maeOf(rs, r => r.avg)});   // ab Tag 2 volle Korrektur
       }
     }
   }
@@ -2107,9 +2111,9 @@ function trackBlock(R){
   // Ortskorrektur in einem Absatz: wie weit die Vorhersagen danebenlagen und wie viel davon zurzeit ausgeglichen wird
   const damped = S.alpha != null && S.alpha < 1, pc = damped ? Math.round(S.alpha*100) : 100;
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
-    html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. ${!damped ? 'Das wird ausgeglichen.' : `Das wird zurzeit ${pc === 0 ? 'nicht' : `nur zu ${pc} %`} ausgeglichen, weil die Korrektur zuletzt wenig geholfen hat.`}</p>`;
+    html += `<p><b>Ortskorrektur:</b> Die Vorhersagen lagen hier zuletzt im Schnitt ${fmt1(Math.abs(S.cityBias))}° zu ${S.cityBias<0?'kalt':'warm'}${S.nightBias!=null && S.cityBias<0 && S.nightBias < S.cityBias-0.3 ? `, nachts bis ${fmt1(Math.abs(S.nightBias))}°` : ''}. ${!damped ? 'Das wird ausgeglichen.' : `Das wird für heute und morgen zurzeit ${pc === 0 ? 'nicht' : `nur zu ${pc} %`} ausgeglichen, weil die Korrektur zuletzt wenig geholfen hat, ab übermorgen voll.`}</p>`;
   else if(damped)
-    html += `<p><b>Ortskorrektur:</b> zurzeit ${pc === 0 ? 'ausgesetzt' : `nur zu ${pc} % wirksam`}, weil sie zuletzt wenig geholfen hat.</p>`;
+    html += `<p><b>Ortskorrektur:</b> für heute und morgen zurzeit ${pc === 0 ? 'ausgesetzt' : `nur zu ${pc} % wirksam`}, weil sie zuletzt wenig geholfen hat, ab übermorgen voll.</p>`;
     if(S.windK && (Math.abs(S.windK.w - 1) >= 0.05 || Math.abs(S.windK.g - 1) >= 0.05))
       html += `<p><b>Wind:</b> zuletzt ${S.windK.w >= 1 ? 'stärker' : 'schwächer'} als vorhergesagt${Math.sign(S.windK.w - 1) !== Math.sign(S.windK.g - 1) ? `, Böen ${S.windK.g >= 1 ? 'stärker' : 'schwächer'}` : ''}, das wird ausgeglichen.</p>`;
   if(S.rainK && Math.abs(1 - S.rainK) >= 0.15)
