@@ -197,6 +197,13 @@ def main():
                                "night": round(night, 2), "day": round(day, 2), "off": off}
     out = {"_info": "Stadtwärme je städtischer DWD-Station: °C wärmer als das Umland, je Monat (0–11) und Ortsstunde (0–23). Erzeugt von tools/uhi.py",
            "created": dt.date.today().isoformat(), "dwd": result}
+    # Abschnitt „add“ (Stadtwärme-Zuschlag für Orte in der Stadt, Station am Flughafen, z. B. Köln) ist von Hand eingetragen: übernehmen
+    try:
+        old = json.load(open(OUT))
+        for k in ("_add", "add"):
+            if k in old: out[k] = old[k]
+    except Exception:
+        pass
     json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"{len(result)} Stationen mit Stadtwärme ≥ 0,5 °C nachts → data/uhi.json")
 

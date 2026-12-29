@@ -32,6 +32,7 @@ Statische Seite auf GitHub Pages. **Jeder Push auf `main` ist sofort live.** Chr
 - Bright Sky füllt Lücken mit Werten anderer Stationen; die echte Quelle steht in `fallback_source_ids` (→ `bsSource`).
 - Bright-Sky-Radar liefert außerhalb der Reichweite 0 statt „keine Daten“ (→ `inDwdRadar`).
 - Ortskorrektur-Stärke α (automatisch aus den Bilanztagen) gilt seit 29.12.2026 nur für heute und morgen (`damp(W.d1, …)`), ab übermorgen immer volle Korrektur; Begründung als Kommentar in `app.js`.
+- Stadtwärme (`data/uhi.json`): `dwd` = Stadtstation, Ort draußen → Messwerte abgesenkt (`tools/uhi.py`); `add` = Station draußen, Ort in der Stadt → angehoben (von Hand, bisher nur Köln mit Köln-Stammheim 2015–2024; `uhi.py` übernimmt den Abschnitt). Rückrechnung als Kommentar bei `uhiCorrect`. Archivierte Vorhersagen für solche Prüfungen: `prev-archive.js` (Open-Meteo hat erst ab 2024).
 - Vergleichsstation: höchstens 25 km entfernt (Temperaturquelle höchstens 30 km), höchstens 150 m Höhenunterschied, mindestens 10 Tage Messwerte. Seit 28.12.2026 Wahl nach Entfernung und Höhe (100 m zählen wie 20 km; Wechsel nur bei mehr als 2 Punkten Vorsprung), aktueller Messwert im Kopf von derselben Station (≤ 20 km). Prüfen mit `station-check.js` (alt gegen Zweig).
 - Open-Meteo hat Minuten-, Stunden- und Tageslimits je IP-Adresse: Tests über viele Orte in GitHub Actions laufen lassen.
 

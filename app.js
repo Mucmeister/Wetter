@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-29.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2026-12-29.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -168,7 +168,7 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-29.1';   // 29.12.: Abschwächung der Ortskorrektur nur noch für heute und morgen
+const STATS_VER = '2026-12-29.2';   // 29.12.: Stadtwärme-Zuschlag Köln (Station Köln/Bonn, Ort in der Stadt); davor: Abschwächung der Ortskorrektur nur noch für heute und morgen
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 // So weit zurück werden alte Vorhersagen geholt: 30 Tage Lernzeit + 30 Tage Bilanz (+ 2 für angebrochene Tage).
 // Bis 28.12.2026 waren es 50, den ersten Bilanztagen fehlten dadurch 10 Tage Lernzeit. Rückrechnung: siehe Trefferbilanz in computeAllStats.
@@ -526,20 +526,37 @@ async function loadObs(lat, lon, elev){
 // als der Ort. Die Messwerte werden dann um die Stadtwärme dieser Station verringert (je Monat und Uhrzeit, ermittelt mit
 // tools/uhi.py aus gut einem Jahr Stundenwerten gegenüber den 5 nächsten ländlichen Stationen; nur Stationen mit
 // nachts ≥ 0,5 °C Stadtwärme). Liegt der Ort selbst in der Stadt, bleibt alles unverändert.
+// Umgekehrt (Abschnitt „add“, 29.12.2026, von Christian beauftragt): Ort in der Stadt, Station am Flughafen draußen. Dann werden die
+// Messwerte um die Stadtwärme angehoben – voll bis r0 km vom Stadtmittelpunkt, bis r km abnehmend. Bisher nur Köln (Flughafen Köln/Bonn,
+// 16 km): Die Stadtstation Köln-Stammheim misst seit 09/2024 keine Temperatur mehr, war 2015–2024 aber im Schnitt 0,8° wärmer
+// (nachts 1,1°, tags 0,4°; jedes Jahr 0,7–0,9°). Rückrechnung Köln Feb.–Aug. 2024 (archivierte Vorhersagen ICON, Météo-France, GFS,
+// Zuschlag nur aus 2015–2023, Fehler gegen Stammheim): Tag 1 1,06° → 0,87° (−18 %), Tag 3 1,35° → 1,20° (−11 %), Tag 5 1,72° → 1,59° (−7 %);
+// mit echter Stadtstation wäre es 0,85 / 1,18 / 1,59. Gegenprobe gleiche Rechnung Berlin (Tempelhof/Potsdam) −13/−7/−4 %, München (Stadt/Flughafen)
+// −19/−13/−7 %. Andere Städte: entweder eigene Stadtstation (Berlin, München, Frankfurt …) oder keine bzw. nur bis 2012–2015 gemessene
+// Stadtstation (Düsseldorf, Hannover, Leipzig, Nürnberg, Bonn; Kassel, Halle, Ulm) – dort nicht nachprüfbar, Frankfurt zeigt, dass sich
+// der Unterschied ändern kann (Westend–Flughafen 2015–2023 0,5°, seit 2024 nur 0,1–0,4°). Dresden: Unterschied nur 0,05°.
 const BER_FMT = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Berlin', month:'numeric', hour:'numeric', hourCycle:'h23'});
+const uhiAt = (adj, date) => { const p = {}; BER_FMT.formatToParts(date).forEach(x => { p[x.type] = x.value; }); const r = adj && adj[+p.month - 1]; return r && r[+p.hour] != null ? r[+p.hour] : null; };
 async function uhiCorrect(lat, lon, dwdId, obs){
   if(!dwdId || !obs) return null;
   let U = null;
   try{ U = await getJSON('data/uhi.json?v=' + BUILD, 8000); }catch(e){ return null; }
-  const u = U && U.dwd && U.dwd[dwdId];
-  if(!u || km(lat, lon, u.lat, u.lon) <= u.r) return null;
+  let u = U && U.dwd && U.dwd[dwdId], f = -1;
+  if(u && km(lat, lon, u.lat, u.lon) <= u.r) u = null;
+  if(!u){
+    const a = U && U.add && U.add[dwdId], d = a ? km(lat, lon, a.lat, a.lon) : Infinity;
+    if(!a || d >= a.r) return null;
+    u = a; f = d <= a.r0 ? 1 : (a.r - d) / (a.r - a.r0);
+  }
+  const adj = u.off.map(row => row.map(v => v == null ? null : f * v));
   for(const [k, o] of obs){
     if(o.t == null) continue;
-    const p = {}; BER_FMT.formatToParts(new Date(k + ':00:00Z')).forEach(x => { p[x.type] = x.value; });
-    const off = u.off[+p.month - 1] && u.off[+p.month - 1][+p.hour];
-    if(off != null) o.t = Math.round((o.t - off) * 10) / 10;
+    const a = uhiAt(adj, new Date(k + ':00:00Z'));
+    if(a != null) o.t = Math.round((o.t + a) * 10) / 10;
   }
-  return {city: u.city, night: u.night, day: u.day};
+  const keep = adj.map(row => row.map(v => v == null ? null : Math.round(v * 100) / 100));   // für den aktuellen Messwert im Kopf
+  return f < 0 ? {city: u.city, night: u.night, day: u.day, adj: keep}
+    : {city: u.city, add: true, share: Math.round(f * 100), mean: u.mean, night: u.night, ref: u.ref, years: u.years, adj: keep};
 }
 // Selbst gesammelte Messreihen (gleiche Regeln wie bei DWD-Stationen: ≤ 25 km, ≤ 150 m Höhenunterschied, ≥ 10 Tage):
 // MeteoSchweiz-Stationen (tools/update-ch.js) und Flughafen-Messwerte (METAR, tools/update-metar.js). Nächste Station gewinnt.
@@ -1203,7 +1220,10 @@ function build(data){
         const P = state.place || {};
         const from = P.exact || null;
         const dist = (from && src.lat != null) ? km(from.lat, from.lon, src.lat, src.lon) : src.distance/1000;
-        curObs = {t: CW.weather.temperature, name: nm, dist, age, fromYou: !!from}; }
+        curObs = {t: CW.weather.temperature, name: nm, dist, age, fromYou: !!from};
+        // Stadtwärme wie bei den Messreihen dieser Station (sonst zöge der Messwert die Vorhersage der nächsten Stunden wieder auf Flughafen- bzw. Stadtniveau)
+        const U = ST && ST.station && ST.station.uhi, a = U && U.adj && src.dwd_station_id && src.dwd_station_id === ST.station.dwd ? uhiAt(U.adj, new Date(CW.weather.timestamp)) : null;
+        if(a != null && Math.abs(a) >= 0.05){ curObs.t = Math.round((curObs.t + a) * 10) / 10; curObs.uhi = a; } }
   }
   // In der Innenstadt hat die LMU-Station Vorrang (max. 60 Min. alt)
   const LN = data.lmuNow;
@@ -2107,7 +2127,8 @@ function trackBlock(R){
   const st = S.station, T = S.track;
   const where = `<b>${esc(st.name)}</b> (${st.by}, ${fmt1(st.dist)} km entfernt${st.elev!=null? ', '+Math.round(st.elev)+' m':''})`;
   let html = `<div class="explain"><p>Geprüft an echten Messwerten: ${where}.</p>`;
-  if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station steht in ${esc(st.uhi.city)}, dieser Ort liegt außerhalb. Städte sind nachts wärmer (hier im Schnitt ${fmt1(st.uhi.night)}°), das wird herausgerechnet.</p>`;
+  if(st.uhi && st.uhi.add) html += `<p><b>Stadtwärme berücksichtigt:</b> Die Station liegt außerhalb von ${esc(st.uhi.city)}, dieser Ort in der Stadt. Die Stadt ist im Schnitt ${fmt1(st.uhi.mean)}° wärmer, nachts ${fmt1(st.uhi.night)}° (Parallelmessung ${esc(st.uhi.ref)} ${esc(st.uhi.years)}). Das wird zu den Messwerten addiert${st.uhi.share < 100 ? `, am Stadtrand anteilig (hier zu ${st.uhi.share} %)` : ''}.</p>`;
+  else if(st.uhi) html += `<p><b>Stadtwärme ausgeglichen:</b> Die Station steht in ${esc(st.uhi.city)}, dieser Ort liegt außerhalb. Städte sind nachts wärmer (hier im Schnitt ${fmt1(st.uhi.night)}°), das wird herausgerechnet.</p>`;
   // Ortskorrektur in einem Absatz: wie weit die Vorhersagen danebenlagen und wie viel davon zurzeit ausgeglichen wird
   const damped = S.alpha != null && S.alpha < 1, pc = damped ? Math.round(S.alpha*100) : 100;
   if(S.cityBias != null && Math.abs(S.cityBias) >= 0.3)
@@ -2363,7 +2384,8 @@ function measuredLine(o){
   if(!o) return '';
   const wo = o.dist < 1 ? (o.fromYou ? 'ganz in deiner Nähe' : 'im Ortszentrum') : `${Math.round(o.dist)} km ${o.fromYou ? 'von dir' : 'vom Ortszentrum'}`;
   const m = Math.round(o.age);
-  return `<div class="measured">Gemessen ${wo}, ${m < 2 ? 'gerade eben' : `vor ${m} Minuten`}</div>`;
+  const u = o.uhi ? `, ${o.uhi > 0 ? 'zuzüglich' : 'abzüglich'} ${fmt1(Math.abs(o.uhi))}° Stadtwärme` : '';
+  return `<div class="measured">Gemessen ${wo}, ${m < 2 ? 'gerade eben' : `vor ${m} Minuten`}${u}</div>`;
 }
 // „Gefühlt −6°“ direkt unter der großen Temperatur, in beiden Ansichten (Wunsch Christian 28.12.2026) – nur ab FEEL_MIN Grad Abweichung (0 = immer)
 const FEEL_MIN = 2;
