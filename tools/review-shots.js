@@ -2,7 +2,7 @@
 // Je Ort: ausführlich zugeklappt (-d), 10 Tage Niederschlag (-dp), ausführlich mit offenen Tagen, Gestern, Kacheln und Erklärung (-do), einfach (-s), einfach mit offenem Tag (-sd)
 // ONLY=München,Hilden für einzelne Orte; VIEW=s oder d für nur eine Ansicht
 const { chromium } = require('playwright'); const fs = require('fs');
-const PLACES = [['München', 48.137, 11.575], ['Hilden', 51.168, 6.939], ['Düsseldorf', 51.223, 6.779], ['Hamburg', 53.551, 9.993], ['Berlin', 52.520, 13.405], ['Garmisch', 47.492, 11.096],
+const PLACES = [['München', 48.137, 11.575], ['Hilden', 51.168, 6.939], ['Köln', 50.9375, 6.9603], ['Düsseldorf', 51.223, 6.779], ['Hamburg', 53.551, 9.993], ['Berlin', 52.520, 13.405], ['Garmisch', 47.492, 11.096],
   ['Zürich', 47.377, 8.540], ['Wien', 48.208, 16.373], ['Lissabon', 38.722, -9.139], ['Toronto', 43.653, -79.383], ['Pasadena', 34.148, -118.144],
   ['Rom', 41.900, 12.500], ['Zugspitze', 47.421, 10.985], ['Sylt', 54.910, 8.313], ['Bozen', 46.500, 11.350]];
 // ONLY=lokal,Düsseldorf: statt der veröffentlichten Seite den ausgecheckten Zweig mit echten Daten zeigen
