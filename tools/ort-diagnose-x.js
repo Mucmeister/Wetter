@@ -8,7 +8,7 @@ const ONLY = PLACES.map(p => p[0]);
 const URL0 = 'https://aussichten.app/';
 (async () => {
   const b = await chromium.launch();
-  for(const [name, [lat, lon]] of PLACES.filter(p => ONLY.includes(p[0]))){
+  for(const [name, [lat, lon]] of PLACES.slice(0, 1)){
     const ctx = await b.newContext({viewport:{width:390,height:844}, timezoneId:'Europe/Berlin', locale:'de-DE', serviceWorkers:'block'});
     const pg = await ctx.newPage(), net = [], t0 = Date.now(), seen = [];
     pg.on('response', r => { if(/open-meteo|brightsky/.test(r.url())) net.push([Date.now()-t0, r.status(), r.url().replace(/^https:\/\//, '').slice(0, 130)]); });
