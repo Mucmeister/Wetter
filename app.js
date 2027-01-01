@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2027-01-01.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2027-01-01.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -1218,7 +1218,9 @@ function build(data){
   if(CW && CW.weather && CW.weather.temperature != null && CW.sources && CW.sources[0]){
     const src = CW.sources.find(x => x.id === bsSource(CW.weather, 'temperature'));   // Station, von der die Temperatur wirklich stammt
     const age = (Date.now() - Date.parse(CW.weather.timestamp))/60e3;
-    const elev = ST && ST.elev;
+    // Höhe des Ortes: aus der Prüfung, solange die noch rechnet (erster Aufruf) aus der Vorhersage – sonst fiele die Höhenprüfung weg
+    // und z. B. der Grubigstein (1900 m) bekäme den Talwert von Ehrwald (982 m), der auch die nächsten Stunden um bis zu 5° verschiebt
+    const elev = ST && ST.elev != null ? ST.elev : fc.elevation;
     if(src && src.distance <= 20000 && age <= 90 && (elev == null || src.height == null || Math.abs(src.height - elev) <= 150))
       { let nm = umlaut(src.station_name); const full = ST && ST.station && ST.station.name;
         if(full && full.toLowerCase().startsWith(nm.toLowerCase().slice(0, 12))) nm = full;
@@ -1241,7 +1243,7 @@ function build(data){
   }
   // Schweiz: 10-Minuten-Wert der nächsten MeteoSchweiz-Station (≤ 20 km, ähnliche Höhe), wenn frisch (≤ 40 Min.) und frischer oder näher
   for(const CN of data.chNow || []){
-    const P = state.place || {}, from = P.exact || null, elev = ST && ST.elev;
+    const P = state.place || {}, from = P.exact || null, elev = ST && ST.elev != null ? ST.elev : fc.elevation;
     const age = (Date.now() - Date.parse(CN.time))/60e3, dist = km(from ? from.lat : P.lat, from ? from.lon : P.lon, CN.lat, CN.lon);
     if(CN.t == null || age > (CN.maxAge || 40) || dist > 20 || (elev != null && CN.h != null && Math.abs(CN.h - elev) > 150)) continue;
     if(!curObs || age <= curObs.age || dist < curObs.dist) curObs = {t: CN.t, name: CN.name, dist, age, fromYou: !!from};
