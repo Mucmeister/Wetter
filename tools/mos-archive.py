@@ -5,7 +5,9 @@ PLACES = {'Hilden':(51.168,6.939),'München':(48.150,11.570),'Hamburg':(53.551,9
           'Bremen':(53.076,8.807),'Kreuth':(47.641,11.745),'Lenggries':(47.683,11.575),'Düsseldorf':(51.223,6.779),
           'Frankfurt':(50.116,8.684),'Greven':(52.094,7.594),'Bodenheim':(49.935,8.320),'Guntersblum':(49.798,8.346),
           'Magdeburg':(52.131,11.632),'Köln':(50.933,6.950),'Braunschweig':(52.266,10.527),'Starnberg':(48.002,11.344),
-          'Lichtenhaag':(48.493,12.374),'Schöllnach':(48.754,13.178),'Leipzig':(51.340,12.371)}
+          'Lichtenhaag':(48.493,12.374),'Schöllnach':(48.754,13.178),'Leipzig':(51.340,12.371),
+          # Lermoos (01.01.2027): MOSMIX kommt dort von Reutte (Lechtal, 16 km) – prüfen, ob der feste Anteil im Ehrwalder Becken hilft
+          'Lermoos':(47.401,10.880)}
 out = sys.argv[1]; os.makedirs(out, exist_ok=True)
 now = datetime.datetime.now(datetime.UTC)
 rec = {'run': now.strftime('%Y-%m-%dT%H:%M'), 'places': {}}

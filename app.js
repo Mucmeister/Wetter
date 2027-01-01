@@ -93,7 +93,7 @@ const BUCKETS = [{k:'d1', off:1, from:0, to:1, label:'0–1'}, {k:'d2', off:2, f
 const bucketFor = d => BUCKETS.find(b => d >= b.from && d <= b.to);
 
 const DEMO = location.hash === '#demo';
-const BUILD = '2026-12-29.2';   // bei jeder Änderung erhöhen (gleich wie version.txt)
+const BUILD = '2027-01-01.1';   // bei jeder Änderung erhöhen (gleich wie version.txt)
 // Neue Version automatisch laden, sobald die App wieder geöffnet wird
 async function checkUpdate(){
   try{ const v = (await fetch('version.txt?' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.text() : '')).trim();
@@ -168,7 +168,7 @@ function splitByModel(block, modelIds){
 const HOURLY = 'sunshine_duration,pressure_msl,wind_direction_10m,temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,is_day,snowfall,freezing_level_height';
 // Stand der Prüf-Rechnung (Ortskorrektur, Gewichte, Trefferbilanz). Nur hochzählen, wenn sich diese Rechnung ändert –
 // sonst müsste nach jeder Änderung an der Darstellung jedes Gerät die Prüfung neu rechnen (lange erste Ladezeit, Seite zunächst ohne Ortskorrektur).
-const STATS_VER = '2026-12-29.2';   // 29.12.: Stadtwärme-Zuschlag Köln (Station Köln/Bonn, Ort in der Stadt); davor: Abschwächung der Ortskorrektur nur noch für heute und morgen
+const STATS_VER = '2027-01-01.1';   // 01.01.: Lagen-Korrektur schwächer gedämpft (6 statt 12 Stunden); 29.12.: Stadtwärme-Zuschlag Köln (Station Köln/Bonn, Ort in der Stadt); davor: Abschwächung der Ortskorrektur nur noch für heute und morgen
 const STATS_MIN = 360;          // Prüfung an Messwerten: alle 6 Stunden neu
 // So weit zurück werden alte Vorhersagen geholt: 30 Tage Lernzeit + 30 Tage Bilanz (+ 2 für angebrochene Tage).
 // Bis 28.12.2026 waren es 50, den ersten Bilanztagen fehlten dadurch 10 Tage Lernzeit. Rückrechnung: siehe Trefferbilanz in computeAllStats.
@@ -628,7 +628,12 @@ function statsWindow(D, i0, i1, withBias, only){
       let bias2 = null;
       if(withBias && D.calm){ const s2 = [new Array(BINS).fill(0), new Array(BINS).fill(0)], c2 = [new Array(BINS).fill(0), new Array(BINS).fill(0)];
         for(let i=i0;i<i1;i++){ if(!D.past[i] || F[i]==null || D.obsT[i]==null) continue; const g = D.calm[i], k = binOf(D.lh[i]); s2[g][k] += F[i] - D.obsT[i]; c2[g][k]++; }
-        bias2 = [0, 1].map(g => bias.map((b,k) => (s2[g][k] + 12*b)/(c2[g][k] + 12))); }
+        // Dämpfung 12 → 6 Stunden (01.01.2027): Rückrechnung 34 Orte (23 Standardorte + 11 in Österreich/Schweiz), 60 Prüftage, gelernt nur bis zur Ausgabe:
+        // Fehler Tag 1 1,0760° → 1,0741° (besser an 20, schlechter an 12 Orten), Tag 3 1,2957° → 1,2935° (20/10), Tag 5 1,5738° → 1,5703° (21/11);
+        // gleiches Bild in den letzten 30 Tagen allein. Geprüft, nicht übernommen: 3 (Tag 5 besser, aber mehr Orte schlechter), Schwelle für „klar und
+        // windstill“ 20–50 % Wolken / 10–20 km/h (keine Variante an der Mehrheit besser), ruhige Stunden aus 10–30 Tagen mehr Vorgeschichte (Tag 1
+        // an 19–20 Orten schlechter), jüngere Tage stärker gewichtet (Halbwertszeit 5–20 Tage: hilft Lermoos, an 22–31 Orten schlechter).
+        bias2 = [0, 1].map(g => bias.map((b,k) => (s2[g][k] + 6*b)/(c2[g][k] + 6))); }
       const bw = {bias, bias2};
       let absC = 0;
       for(let i=i0;i<i1;i++){ if(!D.past[i] || F[i]==null || D.obsT[i]==null) continue; absC += Math.abs(F[i] - biasOf(bw, D.lh[i], D.calm[i]) - D.obsT[i]); }
