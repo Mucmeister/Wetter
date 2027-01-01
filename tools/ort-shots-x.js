@@ -16,7 +16,7 @@ const PLACES = (process.env.ONLY || '').split(',').map(x => x.split(':')).map(([
     const info = await pg.evaluate(() => { const R = state.res, S = R && R.ST; return !R ? {nores: document.body.innerText.slice(0, 300)} : {elev: S && S.elev, station: S && S.station && [S.station.name, S.station.by, S.station.dist, S.station.elev], track: S && S.track && {ours: S.track.ours, avg: S.track.avg, leads: S.track.leads},
       mos: R.mos && R.mos.src, n: R.avail.length, text: document.body.innerText.slice(0, 4000)}; });
     console.log(JSON.stringify({name, view, errs, net: net.slice(0, 8), ...info}));
-    await ctx.close(); await pg.waitForTimeout(4000);
+    await ctx.close(); await new Promise(r => setTimeout(r, 4000));
   }
   await b.close();
 })();
